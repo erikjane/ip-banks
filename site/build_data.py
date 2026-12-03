@@ -159,6 +159,10 @@ def build_sector(src, sector):
                 if values and values[0].get("note"):
                     summary_notes[row[0].rstrip("*")] = values[0]["note"]
         return {"id": sector["id"], "sheets": consumer_grids(grids, summary_notes)}
+    if sector["id"] == "oilgas":
+        if set(grids) != set(sector["sheets"]["include"]):
+            raise ValueError("Missing oil and gas sheets")
+        return {"id": "oilgas", "sheets": oilgas_grids(grids)}
     return {"id": sector["id"], "sheets": grids}
 
 
@@ -272,6 +276,56 @@ def consumer_grids(grids, summary_notes):
         note = " ".join(v.strip() for v in comments if v)
         if note:
             grid.append(["Комментарий к целевой цене", note])
+        result[name] = trim_grid(grid)
+    return result
+
+
+def oilgas_grids(grids):
+    summary = grids["Средние"]
+    result = {"средние": [
+        ["Компания", "Целевая цена", "Прогноз дивидендной доходности", "Цена", "Капитализация", "Выручка", "Долг/EBITDA", "EV/EBITDA", "P/E"],
+        *[[row[1].rstrip("*"), row[8], row[10], row[7], *row[2:7]]
+          for row in summary[3:] if len(row) > 10 and row[0] in ("LKOH", "ROSN", "TATN", "SIBN", "BANE", "NVTK", "GAZP")],
+    ]}
+    comment_cells = {
+        "Лукойл": [(54, 8)], "Татнефть": [(55, 22)], "Газпромнефть": [(61, 30)],
+        "Башнефть": [(74, 5)], "Газпром": [(54, 6), (56, 6), (57, 6)], "Новатэк": [(77, 5)],
+    }
+    for name, rows in grids.items():
+        if name == "Средние":
+            continue
+        header = [str(v).rstrip("*").strip() if isinstance(v, str) else v for v in rows[0]]
+        first_forecast = next(i for i, v in enumerate(header) if re.match(r"^(П\s*2026|Прогноз)", str(v)))
+        assumptions = rows[2][first_forecast:first_forecast + 3]
+        scenarios = [f"П2026 · USD/RUB {v:g}" for v in assumptions] if len(assumptions) == 3 and all(isinstance(v, (int, float)) for v in assumptions) else ["П2026"]
+        header = header[:first_forecast] + scenarios
+        # Some templates leave an empty separator between reporting periods.
+        indexes = [i for i, v in enumerate(header) if i < 2 or v]
+        forecast = next(i for i, row in enumerate(rows) if row and str(row[0]).lower() == "мультипликаторный прогноз")
+        grid = [[header[i] for i in indexes]]
+        for row in rows[1:forecast]:
+            if not row or not isinstance(row[0], str) or not row[0]:
+                grid.append([])
+                continue
+            values = [row[i] if i < len(row) else "" for i in indexes[1:]]
+            grid.append([row[0], *(v if isinstance(v, (int, float)) or
+                         (row[0].lower() == "инфляция" and isinstance(v, str) and re.fullmatch(r"[0-9.,– -]+%", v))
+                         else "" for v in values)])
+        grid.append(["Мультипликаторный прогноз"])
+        for method in ("Р/Е", "EV/EBITDA"):
+            start = next(i for i in range(forecast + 1, len(rows)) if rows[i] and rows[i][0] == method)
+            grid.append([method, "LTM", *scenarios])
+            for row in rows[start + 1:]:
+                if not row or not isinstance(row[0], str) or not row[0] or row[0] in ("EV/EBITDA", "Р/Е"):
+                    break
+                grid.append([row[0], *(v if isinstance(v, (int, float)) else "" for v in row[1:2 + len(scenarios)])])
+            grid.append([])
+        comments = [rows[r - 1][c - 1].strip() for r, c in comment_cells.get(name, ())
+                    if len(rows) >= r and len(rows[r - 1]) >= c and isinstance(rows[r - 1][c - 1], str)]
+        if name == "Башнефть":
+            comments.insert(0, "Данные за 2025 год. Указанная в модели оценка относится к обыкновенным акциям.")
+        if comments:
+            grid.append(["Комментарий к целевой цене", "\n\n".join(comments)])
         result[name] = trim_grid(grid)
     return result
 

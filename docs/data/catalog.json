@@ -63,7 +63,7 @@
   {
    "id": "oilgas",
    "name": "Нефтегаз",
-   "active": false
+   "active": true
   },
   {
    "id": "transport",

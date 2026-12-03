@@ -115,7 +115,10 @@
   },
   {
    "id": "oilgas",
-   "name": "Нефтегаз"
+   "name": "Нефтегаз",
+   "active": true,
+   "spreadsheet_id": "1h8v0wQVrtlsr4FZtrK6ju7c5jWkOGZYbByGqjR82oKk",
+   "sheets": {"include": ["Средние","Лукойл","Роснефть","Татнефть","Газпромнефть","Башнефть","Газпром","Новатэк"]}
   },
   {
    "id": "transport",
