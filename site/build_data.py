@@ -349,6 +349,10 @@ def nonferrous_grids(grids):
         mult = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторы")
         forecast = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторный прогноз")
         mult_end = next(i for i in range(mult + 1, forecast) if not rows[i] or not rows[i][0])
+        if name == "Норникель":
+            mult_end = next((i for i in range(mult + 1, mult_end)
+                             if rows[i] == ["EV/EBITDA"] or
+                             (rows[i][0] == "EV/EBITDA" and rows[i][1:2] == ["EV/EBITDA"])), mult_end)
         grid = [[header[i] for i in columns]]
         for row in rows[1:mult] + rows[mult:mult_end]:
             if not row or not isinstance(row[0], str) or not row[0]:
