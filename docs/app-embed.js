@@ -793,6 +793,7 @@ function renderCompany(secId,co){
   if(co.id==="mdmg"){for(const col of s.p.cols){if(col.kind==="fc" && col.label.length>25) col.label=col.label.includes("верхней")?"2026П · верхняя граница":"2026П · посещения";} }
   const p=s.p, club=co.review||CLUB_URL||"#"; let mode="year"; const fin=S.kind==="fin", CH=(co.extraCharts||[]).concat(fin?COMP_CHARTS_FIN:COMP_CHARTS), defs=co.defaultCharts||(fin?["np","cash"]:["fin","mrg"]);
   p.compactLabels=co.compactLabels;
+  p.isAlrosa=secId==="nonferrous"&&co.id==="alrs";
   p.consumer=secId==="consumer";
   app.innerHTML=`<div class="crumbs"><a href="#sectors">Отрасли</a> / <a href="#${secId}">${esc(S.name)}</a> / ${esc(co.short)}</div>
     <h1>${esc(co.short)} <span class="go" style="font-size:14px;vertical-align:middle">${co.ticker}</span></h1>
@@ -976,6 +977,7 @@ function tableHTML(p,mode){
   const compact=p.financeId==="moex"||p.financeId==="sfin";
   const labelStyle=compactLabelStyle(p)||(compact?' style="min-width:180px;max-width:210px;white-space:normal"':"");
   const shortLabel=label=>{
+    if(p.isAlrosa&&/^себестоимость\./i.test(label)) return "Себестоимость в долларах";
     if(p.financeId==="moex"&&/^комиссионные доходы,/i.test(label)) return "Комиссионные доходы";
     if(p.financeId==="sfin"){
       if(/^чистый процентный доход после расходов/i.test(label)) return "Чистый процентный доход после резервов";
@@ -984,7 +986,7 @@ function tableHTML(p,mode){
     }
     return label;
   };
-  const body=p.blocks.map(b=>`<tr class="grp"><td colspan="${cols.length+1}">${b.title}</td></tr>`+b.rows.map(r=>{const nd=/чистый долг|net debt|^долг\s*\/\s*ebitda/i.test(r.label); const label=shortLabel(r.label); const growth=(p.oilgas||p.consumer)&&/^темп(?:ы)?\s+роста/i.test(label); return `<tr class="${r.sub&&!growth?"sub":""}"${growth?' style="font-style:italic"':""}><td${labelStyle}${label!==r.label?` title="${esc(r.label)}"`:""}>${esc(label)}</td>${cols.map(i=>{const v=r.vals[i];
+  const body=p.blocks.map(b=>`<tr class="grp"><td colspan="${cols.length+1}">${b.title}</td></tr>`+b.rows.map(r=>{const nd=/чистый долг|net debt|^долг\s*\/\s*ebitda/i.test(r.label); const label=shortLabel(r.label); const growth=(p.oilgas||p.consumer)&&/^темп(?:ы)?\s+роста/i.test(label); return `<tr class="${r.sub&&!growth?"sub":""}"${growth?' style="font-style:italic"':""}><td${labelStyle}${label!==r.label&&!p.isAlrosa?` title="${esc(r.label)}"`:""}>${esc(label)}</td>${cols.map(i=>{const v=r.vals[i];
     if(p.financeId==="moex"&&label==="Комиссионные доходы"&&p.cols[i].kind==="cagr"&&typeof v==="string"){
       const rate=v.match(/\d[\d.,]*\s*[-–]\s*\d[\d.,]*%/);
       if(rate) return `<td title="${esc(v)}">${esc(rate[0])} оборота</td>`;
@@ -1043,7 +1045,7 @@ function fcHTML(p,price,avg){
   if(avg&&avg.fairSpec!==undefined){ if(avg.nav) return `<div class="fc">${cards}</div>`; return `<div class="fc">${cards}</div>${fairBlock(avg,price)}`; }
   const fin=!p.isIndustry&&!p.isMetals&&(f||p.pharma)&&avg&&isNum(avg.fair)?`<div class="final"><div class="big"><span class="lbl">${p.pharma?"Итоговая целевая цена":`Итоговая справедливая стоимость · среднее ${f.labels.map((l,i)=>isNum(f.values[i])&&f.values[i]>0?`${esc(l)}: ${rub(f.values[i])}`:"").filter(Boolean).join(" и ")}`}</span><b>${rub(avg.fair)}</b>${pctBadge(avg.up)}</div><div class="tile"><span>Текущая цена</span><b>${rub(price)}</b></div></div>`
     : f?`<div class="final">${f.labels.map((l,i)=>`<div class="big"><span class="lbl">Итоговая справедливая стоимость · ${esc(l)}</span><b>${isNum(f.values[i])&&(p.isIndustry||p.isMetals||f.values[i]>0)?rub(f.values[i]):"н/д"}</b>${forecastUp(f.upside[i])}</div>`).join("")}<div class="tile"><span>Текущая цена</span><b>${rub(price)}</b></div></div>`:"";
-  return `<div class="fc">${cards}</div>${fin}`;
+  return `<div class="fc"${p.isAlrosa?' style="grid-template-columns:minmax(0,1fr)"':""}>${cards}</div>${fin}`;
 }
 const BANK_CHARTS=[
   {id:"inc",t:"Чистые процентные и комиссионные доходы, прибыль, млрд ₽"},
