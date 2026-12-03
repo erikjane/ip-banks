@@ -58,7 +58,7 @@
   {
    "id": "consumer",
    "name": "Потребительский сектор",
-   "active": false
+   "active": true
   },
   {
    "id": "oilgas",

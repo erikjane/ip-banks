@@ -146,6 +146,19 @@ def build_sector(src, sector):
         if any(not grids.get(name) for name in sector["sheets"]["include"]):
             raise ValueError("Missing pharma sheets")
         grids = pharma_grids(grids)
+    if sector["id"] == "consumer":
+        if set(grids) != set(sector["sheets"]["include"]):
+            raise ValueError("Missing consumer sector sheets")
+        summary_notes = {}
+        if isinstance(src, SheetsSource):
+            result = src.api.get(spreadsheetId=sid, ranges=["'средние'!J5:J8"],
+                                 fields="sheets(data(rowData(values(note))))").execute()
+            note_rows = result["sheets"][0]["data"][0].get("rowData", [])
+            for row, note_row in zip(grids["средние"][3:7], note_rows):
+                values = note_row.get("values", [])
+                if values and values[0].get("note"):
+                    summary_notes[row[0].rstrip("*")] = values[0]["note"]
+        return {"id": sector["id"], "sheets": consumer_grids(grids, summary_notes)}
     return {"id": sector["id"], "sheets": grids}
 
 
@@ -220,6 +233,45 @@ def pharma_grids(grids):
                         break
                     grid.append(row[:len(scenarios)])
                 grid.append([])
+        result[name] = trim_grid(grid)
+    return result
+
+
+def consumer_grids(grids, summary_notes):
+    summary = grids["средние"]
+    result = {"средние": [summary[2][:12], *(row[:12] for row in summary[3:7])]}
+    comment_cells = {"Русагро": ((81, 10), (86, 6)), "Инарктика": ((68, 13),)}
+    for name, rows in grids.items():
+        if name == "средние":
+            continue
+        header = rows[0][:]
+        header = ["LTM" if str(v).startswith("LTM") else str(v).rstrip("*") if isinstance(v, str) else v
+                  for v in header]
+        ltm = header.index("LTM")
+        forecast = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторный прогноз")
+        mult = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторы")
+        mult_end = next(i for i in range(mult + 1, forecast) if not rows[i] or not rows[i][0])
+        body = rows[1:mult] + rows[mult:mult_end]
+        grid = [header]
+        for row in body:
+            grid.append([row[0], *(v if isinstance(v, (int, float)) or
+                         (row[0] == "инфляция" and isinstance(v, str) and re.fullmatch(r"[0-9.,– -]+%", v))
+                         else "" for v in row[1:len(header)])] if row and row[0] else [])
+        grid.append(["Мультипликаторный прогноз"])
+        for method in ("EV/EBITDA", "Р/Е"):
+            start = next(i for i in range(forecast + 1, len(rows)) if rows[i] and rows[i][0] == method)
+            end = next((i for i in range(start + 1, len(rows)) if not rows[i] or not rows[i][0]), len(rows))
+            scenarios = [method, "LTM", *header[ltm + 1:]]
+            grid.extend([scenarios, *(row[:len(scenarios)] for row in rows[start + 1:end]), []])
+        comments = [summary_notes.get(name)]
+        for row, col in comment_cells.get(name, ()):
+            if len(rows) >= row and len(rows[row - 1]) >= col:
+                value = rows[row - 1][col - 1]
+                if isinstance(value, str):
+                    comments.append(value)
+        note = " ".join(v.strip() for v in comments if v)
+        if note:
+            grid.append(["Комментарий к целевой цене", note])
         result[name] = trim_grid(grid)
     return result
 

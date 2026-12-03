@@ -106,7 +106,12 @@
   },
   {
    "id": "consumer",
-   "name": "Потребительский сектор"
+   "name": "Потребительский сектор",
+   "active": true,
+   "spreadsheet_id": "1QNQkPdAaiOqh8a5Eomh1MSDF37WfQTLq-svTf8unuIM",
+   "sheets": {
+    "include": ["средние", "Черкизово", "Русагро", "Инарктика", "Абрау Дюрсо"]
+   }
   },
   {
    "id": "oilgas",
