@@ -1022,6 +1022,7 @@ function renderCompany(secId,co){
   if(co.id==="mdmg"){for(const col of s.p.cols){if(col.kind==="fc" && col.label.length>25) col.label=col.label.includes("верхней")?"2026П · верхняя граница":"2026П · посещения";} }
   const p=s.p, club=co.review||CLUB_URL||"#"; let mode="year"; const fin=S.kind==="fin", CH=(co.extraCharts||[]).concat(fin?COMP_CHARTS_FIN:COMP_CHARTS), defs=co.defaultCharts||(fin?["np","cash"]:["fin","mrg"]);
   p.compactLabels=co.compactLabels;
+  p.consumer=secId==="consumer";
   app.innerHTML=`<div class="crumbs"><a href="#sectors">Отрасли</a> / <a href="#${secId}">${esc(S.name)}</a> / ${esc(co.short)}</div>
     <h1>${esc(co.short)} <span class="go" style="font-size:14px;vertical-align:middle">${co.ticker}</span></h1>
     <p class="sub">МСФО · суммы в ${co.unit||"млрд ₽"} · LTM — последние 12 месяцев</p>
@@ -1212,7 +1213,7 @@ function tableHTML(p,mode){
     }
     return label;
   };
-  const body=p.blocks.map(b=>`<tr class="grp"><td colspan="${cols.length+1}">${b.title}</td></tr>`+b.rows.map(r=>{const nd=/чистый долг|net debt|^долг\s*\/\s*ebitda/i.test(r.label); const label=shortLabel(r.label); const growth=p.oilgas&&/^темп(?:ы)?\s+роста/i.test(label); return `<tr class="${r.sub&&!growth?"sub":""}"${growth?' style="font-style:italic"':""}><td${labelStyle}${label!==r.label?` title="${esc(r.label)}"`:""}>${esc(label)}</td>${cols.map(i=>{const v=r.vals[i];
+  const body=p.blocks.map(b=>`<tr class="grp"><td colspan="${cols.length+1}">${b.title}</td></tr>`+b.rows.map(r=>{const nd=/чистый долг|net debt|^долг\s*\/\s*ebitda/i.test(r.label); const label=shortLabel(r.label); const growth=(p.oilgas||p.consumer)&&/^темп(?:ы)?\s+роста/i.test(label); return `<tr class="${r.sub&&!growth?"sub":""}"${growth?' style="font-style:italic"':""}><td${labelStyle}${label!==r.label?` title="${esc(r.label)}"`:""}>${esc(label)}</td>${cols.map(i=>{const v=r.vals[i];
     if(p.financeId==="moex"&&label==="Комиссионные доходы"&&p.cols[i].kind==="cagr"&&typeof v==="string"){
       const rate=v.match(/\d[\d.,]*\s*[-–]\s*\d[\d.,]*%/);
       if(rate) return `<td title="${esc(v)}">${esc(rate[0])} оборота</td>`;
