@@ -589,7 +589,7 @@ function parseCompany(grid, financeId, pharma=false, isMedicine=false, oilgas=fa
       }
     }
   }
-  return {cols,blocks,mult,fc,final,financeId,pharma,isMedicine};
+  return {cols,blocks,mult,fc,final,financeId,pharma,isMedicine,oilgas};
 }
 const findRow=(p,re)=>{for(const b of p.blocks) for(const r of b.rows) if(re.test(r.label)) return r; return null;};
 const ltmIdx=p=>p.cols.findIndex(c=>c.kind==="ltm");
@@ -1212,7 +1212,7 @@ function tableHTML(p,mode){
     }
     return label;
   };
-  const body=p.blocks.map(b=>`<tr class="grp"><td colspan="${cols.length+1}">${b.title}</td></tr>`+b.rows.map(r=>{const nd=/чистый долг|net debt|^долг\s*\/\s*ebitda/i.test(r.label); const label=shortLabel(r.label); return `<tr class="${r.sub?"sub":""}"><td${labelStyle}${label!==r.label?` title="${esc(r.label)}"`:""}>${esc(label)}</td>${cols.map(i=>{const v=r.vals[i];
+  const body=p.blocks.map(b=>`<tr class="grp"><td colspan="${cols.length+1}">${b.title}</td></tr>`+b.rows.map(r=>{const nd=/чистый долг|net debt|^долг\s*\/\s*ebitda/i.test(r.label); const label=shortLabel(r.label); const growth=p.oilgas&&/^темп(?:ы)?\s+роста/i.test(label); return `<tr class="${r.sub&&!growth?"sub":""}"${growth?' style="font-style:italic"':""}><td${labelStyle}${label!==r.label?` title="${esc(r.label)}"`:""}>${esc(label)}</td>${cols.map(i=>{const v=r.vals[i];
     if(p.financeId==="moex"&&label==="Комиссионные доходы"&&p.cols[i].kind==="cagr"&&typeof v==="string"){
       const rate=v.match(/\d[\d.,]*\s*[-–]\s*\d[\d.,]*%/);
       if(rate) return `<td title="${esc(v)}">${esc(rate[0])} оборота</td>`;
