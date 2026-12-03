@@ -53,7 +53,7 @@ const EXCLUDE_FROM_AVG = ["МКБ"];
 // Небанковские отрасли: какие листы — какие компании (ticker для подписи, review — ссылка на разбор в клубе)
 const SECTORS = {
   consumer:{name:"Потребительский сектор", companies:[
-    {id:"gche",short:"Черкизово",sheet:"Черкизово",ticker:"GCHE"},
+    {id:"gche",short:"Черкизово",sheet:"Черкизово",ticker:"GCHE",compactLabels:true},
     {id:"ragr",short:"Русагро",sheet:"Русагро",ticker:"RAGR"},
     {id:"aqua",short:"Инарктика",sheet:"Инарктика",ticker:"AQUA"},
     {id:"abrd",short:"Абрау Дюрсо",sheet:"Абрау Дюрсо",ticker:"ABRD"}]},
@@ -772,6 +772,7 @@ function renderCompany(secId,co){
   if(!s){app.innerHTML=`<p>Лист «${esc(co.sheet)}» не найден.</p>`;return}
   if(co.id==="mdmg"){for(const col of s.p.cols){if(col.kind==="fc" && col.label.length>25) col.label=col.label.includes("верхней")?"2026П · верхняя граница":"2026П · посещения";} }
   const p=s.p, club=co.review||CLUB_URL||"#"; let mode="year"; const fin=S.kind==="fin", CH=(co.extraCharts||[]).concat(fin?COMP_CHARTS_FIN:COMP_CHARTS), defs=co.defaultCharts||(fin?["np","cash"]:["fin","mrg"]);
+  p.compactLabels=co.compactLabels;
   app.innerHTML=`<div class="crumbs"><a href="#sectors">Отрасли</a> / <a href="#${secId}">${esc(S.name)}</a> / ${esc(co.short)}</div>
     <h1>${esc(co.short)} <span class="go" style="font-size:14px;vertical-align:middle">${co.ticker}</span></h1>
     <p class="sub">МСФО · суммы в ${co.unit||"млрд ₽"} · LTM — последние 12 месяцев</p>
@@ -945,11 +946,14 @@ function periodTH(p,label,cls=""){
   }
   return `<th${cls===null?"":` class="${cls}"`}>${esc(label)}</th>`;
 }
+function compactLabelStyle(p){
+  return p.compactLabels?' style="width:13rem;min-width:11rem;max-width:13rem;white-space:normal;overflow-wrap:anywhere;line-height:1.3"':"";
+}
 function tableHTML(p,mode){
   const cols=p.cols.map((c,i)=>i).filter(i=>mode==="all"||(mode==="year"?p.cols[i].kind!=="q":p.cols[i].kind!=="year")).filter(i=>p.blocks.some(b=>b.rows.some(r=>isNum(r.vals[i]))));
   const th=cols.map(i=>periodTH(p,p.cols[i].label,p.cols[i].kind==="ltm"?"ltm":"")).join("");
   const compact=p.financeId==="moex"||p.financeId==="sfin";
-  const labelStyle=compact?' style="min-width:180px;max-width:210px;white-space:normal"':"";
+  const labelStyle=compactLabelStyle(p)||(compact?' style="min-width:180px;max-width:210px;white-space:normal"':"");
   const shortLabel=label=>{
     if(p.financeId==="moex"&&/^комиссионные доходы,/i.test(label)) return "Комиссионные доходы";
     if(p.financeId==="sfin"){
@@ -975,7 +979,7 @@ function multHTML(p,mode){
   const body=p.mult.map(m=>{const label=norm(m.label);
     const roe=(p.financeId||p.isMedicine)&&/^roe(?:\s*[,(:]\s*%\)?)?$/i.test(label);
     const pct=roe||(p.pharma&&/^(roe(?:\s*[,(:]\s*%\)?)?|free\s*float|инфляция)$/i.test(label))||((p.financeId||p.isMedicine)&&/^(free\s*float|e\/p)$/i.test(label)); const val=v=>fmt(v,pct?"pct":""); const debt=/^долг/.test(norm(m.label)), cls=(v,i)=>!isNum(v)?"":p.isMetals&&label==="ev/ebitda"&&v<0&&ebRow?.vals[i]<0?"hi":(debt&&v<0)?(ebRow&&isNum(ebRow.vals[i])&&ebRow.vals[i]<0?"hi badneg":"lo goodneg"):!isNum(m.avg)?"":((p.financeId||roe)&&(val(v)===val(m.avg)||(pct&&Math.abs(v-m.avg)<0.001)))?"nm":roe?(v>m.avg?"lo":"hi"):(v<0&&!debt)?"nm":v<m.avg?"lo":v>m.avg?"hi":"";
-    return `<tr><td>${esc(m.label)}</td><td class="avg"><b>${val(m.avg)}</b></td>${cols.map(i=>`<td class="${p.cols[i].kind==="ltm"?"ltm":""} ${cls(m.vals[i],i)}">${val(m.vals[i])}</td>`).join("")}</tr>`}).join("");
+    return `<tr><td${compactLabelStyle(p)}>${esc(m.label)}</td><td class="avg"><b>${val(m.avg)}</b></td>${cols.map(i=>`<td class="${p.cols[i].kind==="ltm"?"ltm":""} ${cls(m.vals[i],i)}">${val(m.vals[i])}</td>`).join("")}</tr>`}).join("");
   return `<div class="tbl fin"><table><thead><tr><th>Мультипликатор</th><th class="avg">Среднее</th>${th}</tr></thead><tbody>${body}</tbody></table></div>
     <div class="legend2"><span><i style="background:#DCFCE7"></i>ниже своего среднего — дешевле истории</span><span><i style="background:#FEE2E2"></i>выше среднего — дороже истории</span><span><i style="background:#F1F5F9"></i>${p.financeId||p.isMedicine?"серым — на уровне среднего или отрицательный (убыток)":"серым — отрицательный (убыток), не сравнивается"}</span>${p.financeId||p.isMedicine?'<span>ROE: выше среднего — зелёный, ниже — красный.</span>':""}</div>`;
 }
@@ -1012,7 +1016,7 @@ function fcHTML(p,price,avg){
       const values=[r.v1,r.v2,...(b.h3?[r.v3]:[]),...(b.h4?[r.v4]:[])];
       const prev=b.rows[index-1];
       const keys=["v1","v2","v3","v4"];
-      return `<tr><td>${esc(l)}</td>${values.map((value,i)=>{const target=prev?.[keys[i]];return `<td>${cell((p.financeId||p.pharma||p.isIndustry||p.isMetals)&&up&&isNum(price)&&price>0&&/^целевая цена/i.test(prev?.label||"")&&isNum(target)?(floorTargets?Math.max(0,target):target)/price-1:value)}</td>`;}).join("")}</tr>`}).join("");
+      return `<tr><td${compactLabelStyle(p)}>${esc(l)}</td>${values.map((value,i)=>{const target=prev?.[keys[i]];return `<td>${cell((p.financeId||p.pharma||p.isIndustry||p.isMetals)&&up&&isNum(price)&&price>0&&/^целевая цена/i.test(prev?.label||"")&&isNum(target)?(floorTargets?Math.max(0,target):target)/price-1:value)}</td>`;}).join("")}</tr>`}).join("");
     return `<div class="card"><h3>${nm[norm(b.method)]||esc(b.method)}</h3><p class="hint">Сценарии: «${esc(b.h1)}» и «${esc(b.h2)}»${b.h3?` · «${esc(b.h3)}»`:""}${b.h4?` · «${esc(b.h4)}»`:""}</p><div class="tbl" style="border:0"><table><thead><tr><th></th><th>${esc(b.h1)}</th>${periodTH(p,b.h2,null)}${b.h3?periodTH(p,b.h3,null):""}${b.h4?`<th>${esc(b.h4)}</th>`:""}</tr></thead><tbody>${rows}</tbody></table></div></div>`}).join("");
   const f=p.final;
   if(avg&&avg.fairSpec!==undefined){ if(avg.nav) return `<div class="fc">${cards}</div>`; return `<div class="fc">${cards}</div>${fairBlock(avg,price)}`; }
