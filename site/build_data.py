@@ -163,6 +163,10 @@ def build_sector(src, sector):
         if set(grids) != set(sector["sheets"]["include"]):
             raise ValueError("Missing oil and gas sheets")
         return {"id": "oilgas", "sheets": oilgas_grids(grids)}
+    if sector["id"] == "nonferrous":
+        if set(grids) != set(sector["sheets"]["include"]):
+            raise ValueError("Missing nonferrous metals sheets")
+        return {"id": sector["id"], "sheets": nonferrous_grids(grids)}
     return {"id": sector["id"], "sheets": grids}
 
 
@@ -326,6 +330,56 @@ def oilgas_grids(grids):
             comments.insert(0, "Данные за 2025 год. Указанная в модели оценка относится к обыкновенным акциям.")
         if comments:
             grid.append(["Комментарий к целевой цене", "\n\n".join(comments)])
+        result[name] = trim_grid(grid)
+    return result
+
+
+def nonferrous_grids(grids):
+    result = {"средние": [
+        ["Компания", "Целевая цена", "Прогноз дивидендной доходности", "Цена", "Капитализация", "Выручка", "Долг/EBITDA", "EV/EBITDA", "P/E"],
+        *[[row[1], row[10], row[12], *row[2:7], row[8]]
+          for row in grids["Средние"] if len(row) > 12 and row[0] in ("GMKN", "ALRS", "RUAL", "VSMO")],
+    ]}
+    notes = {"Норникель": (91, 2), "Ависма": (64, 6)}
+    for name, rows in grids.items():
+        if name == "Средние":
+            continue
+        header = rows[0]
+        columns = [i for i, value in enumerate(header) if i < 2 or value]
+        mult = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторы")
+        forecast = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторный прогноз")
+        mult_end = next(i for i in range(mult + 1, forecast) if not rows[i] or not rows[i][0])
+        grid = [[header[i] for i in columns]]
+        for row in rows[1:mult] + rows[mult:mult_end]:
+            if not row or not isinstance(row[0], str) or not row[0]:
+                grid.append([])
+                continue
+            grid.append([row[0], *(row[i] if i < len(row) and isinstance(row[i], (int, float)) else "" for i in columns[1:])])
+        grid.extend([[], ["Мультипликаторный прогноз"]])
+        for i in range(forecast + 1, len(rows)):
+            row = rows[i]
+            if len(row) < 3 or str(row[0]).lower() not in ("ev/ebitda", "р/е", "p/e") or row[1] != "LTM":
+                continue
+            assumptions = rows[forecast][2:5]
+            prefix = "Алюминий, $/т" if name == "Русал в долларах" else "USD/RUB"
+            scenarios = [f"П2026 · {prefix} {v:g}" if isinstance(v, (int, float)) else f"П2026 · {v}"
+                         for v in assumptions if v != ""]
+            scenarios = scenarios or ["П2026"]
+            width = 2 + len(scenarios)
+            grid.append([row[0], "LTM", *scenarios])
+            for values in rows[i + 1:]:
+                if not values or not values[0]:
+                    break
+                grid.append([values[0], *(v if isinstance(v, (int, float)) else "" for v in values[1:width])])
+            grid.append([])
+        note = ""
+        if name in notes:
+            r, c = notes[name]
+            note = rows[r - 1][c - 1]
+        elif name == "Русал в долларах":
+            note = next((r[13] for r in grids["Средние"] if len(r) > 13 and r[0] == "RUAL"), "")
+        if isinstance(note, str) and note.strip():
+            grid.append(["Комментарий к целевой цене", note])
         result[name] = trim_grid(grid)
     return result
 

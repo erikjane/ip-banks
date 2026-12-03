@@ -121,6 +121,13 @@
    "sheets": {"include": ["Средние","Лукойл","Роснефть","Татнефть","Газпромнефть","Башнефть","Газпром","Новатэк"]}
   },
   {
+   "id": "nonferrous",
+   "name": "Цветные металлы",
+   "active": true,
+   "spreadsheet_id": "1juW4xGXqRWb65im1qjTtUbHe4Zu-ivZA7vebwqQXb0I",
+   "sheets": {"include": ["Средние","Норникель","Алроса","Русал в долларах","Ависма"]}
+  },
+  {
    "id": "transport",
    "name": "Транспорт"
   },
