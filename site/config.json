@@ -76,6 +76,14 @@
    }
   },
   {
+   "id": "construction",
+   "name": "Стройка",
+   "active": true,
+   "spreadsheet_id": "1njxSt6KFObVjwvbrQeEZA_1aSfNsLZR22s9f_4ptTKc",
+   "sheets": {"include": ["средние","Эталон","Самолет","Апри","Глоракс","ЛСР","Пик"]},
+   "bond_source": {"spreadsheet_id": "1Er9HD5h9l70J3loqEeYFzeCwvFX8q9d-hDA0zNzLK_8", "sheet": "Лист1"}
+  },
+  {
    "id": "power",
    "name": "Электрогенерация",
    "active": true,

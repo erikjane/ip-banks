@@ -137,6 +137,16 @@ def build_sector(src, sector):
     sid = sector["spreadsheet_id"]
     names = pick_sheets(src.sheet_names(sid), sector.get("sheets", {}))
     grids = src.grids(sid, names)
+    if sector["id"] == "construction":
+        if set(grids) != set(sector["sheets"]["include"]):
+            raise ValueError("Missing construction company sheets")
+        source = sector["bond_source"]
+        bonds = src.grids(source["spreadsheet_id"], [source["sheet"]])[source["sheet"]]
+        header = next(i for i, row in enumerate(bonds) if row and str(row[0]).lower() == "компания")
+        issuers = [row[:15] for row in bonds[header + 1:] if len(row) >= 14 and row[0] and row[2]]
+        if not issuers:
+            raise ValueError("No construction bond issuers")
+        return {"id": "construction", "sheets": construction_grids(grids), "bonds": issuers}
     if sector["id"] in ("fertilizers", "industry", "metals"):
         if any(not grids.get(name) for name in sector["sheets"]["include"]):
             raise ValueError(f"Missing company sheets for {sector['id']}")
@@ -402,6 +412,45 @@ def enplus_holding_rows(rows):
           if row and isinstance(row[0], (int, float)) and len(row) >= 4],
         ["Средняя по дисконтам", *rows[end][3:5]],
     ]
+def construction_grids(grids):
+    summary = grids["средние"]
+    header = next(i for i, row in enumerate(summary) if "Целевая цена*" in row)
+    companies = {name.casefold() for name in grids if name != "средние"}
+    result = {"средние": [row[:11] for row in summary[header + 1:]
+                           if row and str(row[0]).rstrip("*").casefold() in companies]}
+    note = next((row[0].removeprefix("* ").strip() for row in summary
+                 if row and str(row[0]).startswith("* Для расчета")), "")
+    for name, rows in grids.items():
+        if name == "средние":
+            continue
+        header = rows[0]
+        columns = [i for i, value in enumerate(header) if i < 2 or value not in ("", None)]
+        period = lambda value: ("LTM" if str(value).startswith("LTM") else
+                                re.sub(r"\s+", "", value.rstrip("*")) if isinstance(value, str) and
+                                re.fullmatch(r"[12]\s*П\s*20\d{2}\*?", value) else
+                                value.rstrip("*") if isinstance(value, str) and re.fullmatch(r"20\d{2}\*", value)
+                                else value)
+        mult = next(i for i, row in enumerate(rows) if row[:1] == ["Мультипликаторы"])
+        forecast = next((i for i, row in enumerate(rows) if row[:1] == ["Мультипликаторный прогноз"]), len(rows))
+        mult_end = next((i for i in range(mult + 1, forecast) if not rows[i] or not rows[i][0]), forecast)
+        grid = [[period(header[i]) for i in columns]]
+        for row in rows[1:mult_end]:
+            if not row or not row[0]:
+                grid.append([])
+                continue
+            grid.append([row[i] if i < len(row) else "" for i in columns])
+        grid.append(["Мультипликаторный прогноз"])
+        if forecast < len(rows):
+            end = next((i for i in range(forecast + 1, len(rows)) if not rows[i] or not rows[i][0]), len(rows))
+            grid.extend(row[:3] for row in rows[forecast + 1:end])
+            total = next((i for i in range(end, len(rows)) if "ИТОГОВАЯ СС" in rows[i]), None)
+            if total is not None:
+                grid.extend([[], ["Сценарии итоговой оценки", *rows[total + 1][1:3]],
+                             ["Итоговые цели", *rows[total + 2][1:3]]])
+        if note:
+            grid.append(["Комментарий к целевой цене", note])
+        result[name] = trim_grid(grid)
+    return result
 
 
 def electricity_grids(grids):

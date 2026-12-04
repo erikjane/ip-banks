@@ -26,6 +26,11 @@
    "active": true
   },
   {
+   "id": "construction",
+   "name": "Стройка",
+   "active": true
+  },
+  {
    "id": "power",
    "name": "Электрогенерация",
    "active": true
