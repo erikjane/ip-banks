@@ -77,7 +77,10 @@
   },
   {
    "id": "power",
-   "name": "Электрогенерация"
+   "name": "Электрогенерация",
+   "active": true,
+   "spreadsheet_id": "1J42CNQ_d5kePkI3wuDICTr8NTUR5FVwnNjZoKYIu0DU",
+   "sheets": {"include": ["Средние","Интер РАО","Юнипро","Русгидро","ЭН+","ЭЛ5энерго"]}
   },
   {
    "id": "grids",

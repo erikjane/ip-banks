@@ -28,7 +28,7 @@
   {
    "id": "power",
    "name": "Электрогенерация",
-   "active": false
+   "active": true
   },
   {
    "id": "grids",

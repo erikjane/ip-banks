@@ -167,10 +167,10 @@ def build_sector(src, sector):
         if set(grids) != set(sector["sheets"]["include"]):
             raise ValueError("Missing nonferrous metals sheets")
         return {"id": sector["id"], "sheets": nonferrous_grids(grids)}
-    if sector["id"] == "grids":
+    if sector["id"] in ("grids", "power"):
         if set(grids) != set(sector["sheets"]["include"]):
             raise ValueError("Missing electricity grid sheets")
-        return {"id": "grids", "sheets": electricity_grids(grids)}
+        return {"id": sector["id"], "sheets": electricity_grids(grids)}
     return {"id": sector["id"], "sheets": grids}
 
 
@@ -393,7 +393,8 @@ def nonferrous_grids(grids):
 
 
 def electricity_grids(grids):
-    result = {"Средние": [row[:13] for row in grids["Средние"][2:10]]}
+    summary_end = 10 if "Ленэнерго" in grids else 8
+    result = {"Средние": [row[:13] for row in grids["Средние"][2:summary_end]]}
     for name, rows in grids.items():
         if name == "Средние":
             continue
@@ -421,6 +422,14 @@ def electricity_grids(grids):
             note = next((row[0] for row in rows[total + 3:] if row and str(row[0]).startswith("Государство")), "")
             if note:
                 grid.append(["Комментарий к целевой цене", note])
+        if name == "Юнипро":
+            note = next((row[0] for row in rows[total + 3:] if row and str(row[0]).startswith("Последний полный отчет")), "")
+            if note:
+                grid.append(["Комментарий к целевой цене", note])
+        if name == "ЭЛ5энерго":
+            dividend = next(row for row in rows if row and str(row[0]).startswith("дивиденды на акцию"))
+            if len(dividend) >= len(header) and isinstance(dividend[len(header) - 1], str):
+                grid.append(["Комментарий к дивидендам", dividend[len(header) - 1]])
         result[name] = trim_grid(grid)
     return result
 
