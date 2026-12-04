@@ -32,8 +32,8 @@
   },
   {
    "id": "grids",
-   "name": "Сетевые компании",
-   "active": false
+   "name": "Электросети",
+   "active": true
   },
   {
    "id": "retail",

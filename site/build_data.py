@@ -167,6 +167,10 @@ def build_sector(src, sector):
         if set(grids) != set(sector["sheets"]["include"]):
             raise ValueError("Missing nonferrous metals sheets")
         return {"id": sector["id"], "sheets": nonferrous_grids(grids)}
+    if sector["id"] == "grids":
+        if set(grids) != set(sector["sheets"]["include"]):
+            raise ValueError("Missing electricity grid sheets")
+        return {"id": "grids", "sheets": electricity_grids(grids)}
     return {"id": sector["id"], "sheets": grids}
 
 
@@ -384,6 +388,39 @@ def nonferrous_grids(grids):
             note = next((r[13] for r in grids["Средние"] if len(r) > 13 and r[0] == "RUAL"), "")
         if isinstance(note, str) and note.strip():
             grid.append(["Комментарий к целевой цене", note])
+        result[name] = trim_grid(grid)
+    return result
+
+
+def electricity_grids(grids):
+    result = {"Средние": [row[:13] for row in grids["Средние"][2:10]]}
+    for name, rows in grids.items():
+        if name == "Средние":
+            continue
+        header = rows[0]
+        forecast = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторный прогноз")
+        total = next(i for i, row in enumerate(rows) if any(str(v).startswith("ИТОГОВАЯ СС") for v in row))
+        column = next(i for i, v in enumerate(rows[total]) if str(v).startswith("ИТОГОВАЯ СС"))
+        periods = rows[total + 1][column:]
+        targets = rows[total + 2][column:column + len(periods)]
+        grid = [header]
+        for row in rows[1:forecast]:
+            grid.append([row[0], *(v if isinstance(v, (int, float)) else "" for v in row[1:len(header)])]
+                        if row and row[0] else [])
+        grid.append(["Мультипликаторный прогноз"])
+        width = 2 + sum(str(v).startswith("Прогноз") for v in header)
+        for row in rows[forecast + 1:total + 3]:
+            grid.append(row[:width] if row and row[0] else [])
+        grid.extend([[], ["Сценарии итоговой оценки", *periods], ["Итоговые цели", *targets]])
+        for i in range(total + 3, len(rows) - 1):
+            if rows[i] and str(rows[i][0]).lower().startswith("сс дивидендным методом") and rows[i + 1][:1] == ["Целевая цена"]:
+                grid.extend([["Периоды дивидендной оценки", *rows[i][1:3]],
+                             ["Цели дивидендным методом", *rows[i + 1][1:3]]])
+                break
+        if name == "ФСК Россети":
+            note = next((row[0] for row in rows[total + 3:] if row and str(row[0]).startswith("Государство")), "")
+            if note:
+                grid.append(["Комментарий к целевой цене", note])
         result[name] = trim_grid(grid)
     return result
 
