@@ -52,7 +52,7 @@ const BANKS = [
 const EXCLUDE_FROM_AVG = ["МКБ"];
 // Небанковские отрасли: какие листы — какие компании (ticker для подписи, review — ссылка на разбор в клубе)
 const SECTORS = {
-  construction:{name:"Стройка", companies:[
+  construction:{name:"Застройщики", companies:[
     {id:"etln",short:"Эталон",sheet:"Эталон",ticker:"ETLN",compactLabels:true},
     {id:"smlt",short:"Самолёт",sheet:"Самолет",ticker:"SMLT",compactLabels:true},
     {id:"apri",short:"АПРИ",sheet:"Апри",ticker:"APRI",compactLabels:true},
@@ -598,7 +598,7 @@ function secAverages(secId){
     pbOut:rows.filter(x=>isNum(x.s.pb)&&!x.s.pbOk).map(x=>x.c.short)};
 }
 function constructionNav(bonds){
-  return `<div class="bankbtns" style="margin-bottom:16px" aria-label="Разделы стройки">
+  return `<div class="bankbtns" style="margin-bottom:16px" aria-label="Разделы отрасли «Застройщики»">
     <a class="btn${bonds?"":" on"}" href="#construction"${bonds?"":' aria-current="page"'}>Обзор сектора</a>
     <a class="btn${bonds?" on":""}" href="#construction-bonds"${bonds?' aria-current="page"':""}>Эмитенты облигаций</a>
   </div>`;
@@ -617,7 +617,7 @@ function renderConstructionBonds(){
     </dl>
     ${row[1]?`<p style="white-space:pre-line;overflow-wrap:anywhere">${esc(row[1])}</p>`:""}
   </details>`;
-  app.innerHTML=`<div class="crumbs"><a href="#sectors">Отрасли</a> / <a href="#construction">Стройка</a> / Эмитенты облигаций</div>
+  app.innerHTML=`<div class="crumbs"><a href="#sectors">Отрасли</a> / <a href="#construction">Застройщики</a> / Эмитенты облигаций</div>
     <h1>Эмитенты облигаций</h1>${constructionNav(true)}
     ${rows.length?`<p class="sub">${rows.length} эмитентов · суммы в млрд ₽</p>
     <div class="tbl"><table style="min-width:540px"><thead><tr><th scope="col">Эмитент</th><th scope="col">Кредитный рейтинг</th>

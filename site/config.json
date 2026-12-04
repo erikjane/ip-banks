@@ -77,7 +77,7 @@
   },
   {
    "id": "construction",
-   "name": "Стройка",
+   "name": "Застройщики",
    "active": true,
    "spreadsheet_id": "1njxSt6KFObVjwvbrQeEZA_1aSfNsLZR22s9f_4ptTKc",
    "sheets": {"include": ["средние","Эталон","Самолет","Апри","Глоракс","ЛСР","Пик"]},
