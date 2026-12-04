@@ -859,7 +859,9 @@ function renderConstructionBonds(){
       <tbody>${rows.map((row,i)=>{const [,rating,date]=String(row[2]??"").match(/^(.*?)\s*\(([^)]+)\)$/)||[null,row[2],""];return `<tr>
       <td><button type="button" class="btn" data-issuer="${i}">${esc(row[0])}</button></td>
       <td>${esc(rating)}${date?`<br><small>${esc(date)}</small>`:""}</td>
-      <td>${fmt(row[10],"pct")}</td><td>${ratio(row[11])}</td><td>${ratio(row[13])}</td></tr>`;}).join("")}</tbody>
+      <td class="${isNum(row[10])&&row[10]<0.51?"badneg":""}">${fmt(row[10],"pct")}</td>
+      <td class="${isNum(row[11])&&row[11]>5?"badneg":""}">${ratio(row[11])}</td>
+      <td class="${isNum(row[13])&&row[13]<1.1?"badneg":""}">${ratio(row[13])}</td></tr>`;}).join("")}</tbody>
     </table></div><h2>Показатели и комментарии</h2>${rows.map(article).join("")}`:`<p class="note">Сводная таблица недоступна.</p>`}`;
   app.querySelectorAll("[data-issuer]").forEach(button=>button.addEventListener("click",()=>{
     const detail=document.getElementById("construction-issuer-"+button.dataset.issuer);
