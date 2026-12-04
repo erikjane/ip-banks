@@ -743,6 +743,13 @@ function compSummary(secId,c){
       values:g.find(row=>row[0]===values)?.slice(1)??[]});
     out.dividendNote=g.find(row=>row[0]==="Комментарий к дивидендам")?.[1];
     p.gridValuation=series("Сценарии итоговой оценки","Итоговые цели");
+    p.isPower=secId==="power";
+    p.floorPowerTargets=p.isPower&&["hydr","enpg"].includes(c.id);
+    if(secId==="power"&&c.id==="enpg"){
+      p.holding={benchmark:g.find(r=>r[0]==="EV/EBITDA энерго")?.[1],
+        scenarios:g.filter(r=>r[0]==="Сценарий дисконта"),
+        average:g.find(r=>r[0]==="Средняя по дисконтам")};
+    }
     p.gridDividendValuation=series("Периоды дивидендной оценки","Цели дивидендным методом");
     out.fair=p.gridValuation.values[1];
     out.up=isNum(out.fair)&&out.price>0?out.fair/out.price-1:null;
@@ -1287,9 +1294,19 @@ function navHTML(s){
     <p class="note">Для «Итого» и расчётной цены акции в последнем столбце — суммы в млрд ₽ и ₽ на акцию; дисконт за холдинг — цена акции в ₽.</p>
     ${fairBlock(s,s.price)}`;
 }
+function powerHoldingHTML({benchmark,scenarios,average}){
+  return `<div class="card"><h3>Оценка с дисконтом за холдинг</h3>
+    <p class="hint">EV/EBITDA энергосегмента · ${fmt(benchmark)}×</p>
+    <div class="tbl"><table><thead><tr><th>Дисконт за холдинг</th><th>EV/EBITDA</th>
+    <th>Отклонение от<br>EV/EBITDA энергосегмента</th><th>Целевая цена</th></tr></thead>
+    <tbody>${scenarios.map(([,discount,multiple,difference,target])=>`<tr><td>${fmt(discount,"pct")}</td>
+      <td>${fmt(multiple)}×</td><td>${fmt(difference,"pct")}</td><td>${rub(target)}</td></tr>`).join("")}
+    <tr><td colspan="3"><b>Средняя целевая цена по сценариям</b></td><td><b>${rub(average[1])}</b> ${pctBadge(average[2])}</td></tr>
+    </tbody></table></div></div>`;
+}
 function fcHTML(p,price,avg){
   if(!p.fc.length) return `<p class="note">На листе нет блока «Мультипликаторный прогноз».</p>`;
-  const floorTargets=p.isIndustry||p.isMetals;
+  const floorTargets=p.isIndustry||p.isMetals||p.floorPowerTargets;
   const forecastUp=v=>floorTargets&&v===-1?`<span class="badge down">−100%</span>`:pctBadge(v);
   const nm={"p/e":"По P/E (цена / прибыль)","ev/ebitda":"По EV/EBITDA","p/b":"По P/B (цена / капитал)"};
   const cards=p.fc.map(b=>{const cnt={};
@@ -1300,12 +1317,19 @@ function fcHTML(p,price,avg){
       if(m&&!p.gridValuation){const suf=m[2]||""; cnt[suf]=(cnt[suf]||0)+1; l=`Целевая цена ${suf} · ${by(cnt[suf])}`;}
       const up=/^апсайд/i.test(r.label), tp=/^целевая цена/i.test(r.label);
       const nd=/чистого долга|чистый долг/i.test(r.label);
-      const cell=v=>nd&&isNum(v)&&v<0?`<span class="goodneg">${fmt(v)}</span>`:up?forecastUp(v):tp?(floorTargets&&isNum(v)?`<b>${rub(Math.max(0,v))}</b>`:isNum(v)&&v>0?`<b>${rub(v,Boolean(p.gridValuation))}</b>`:isNum(v)&&v<0?`<b style="color:#B91C1C" title="Отрицательная: долг больше оценки бизнеса">${rub(v,Boolean(p.gridValuation))}</b>`:`<span class="badge na">н/д</span>`):fmt(v);
+      const cell=v=>nd&&isNum(v)&&v<0?`<span class="goodneg">${fmt(v)}</span>`:up?forecastUp(v):tp?(floorTargets&&isNum(v)?`<b>${rub(Math.max(0,v),Boolean(p.gridValuation))}</b>`:isNum(v)&&v>0?`<b>${rub(v,Boolean(p.gridValuation))}</b>`:isNum(v)&&v<0?`<b style="color:#B91C1C" title="Отрицательная: долг больше оценки бизнеса">${rub(v,Boolean(p.gridValuation))}</b>`:`<span class="badge na">н/д</span>`):fmt(v);
       const values=[r.v1,r.v2,...(b.h3?[r.v3]:[]),...(b.h4?[r.v4]:[])];
       const prev=b.rows[index-1];
       const keys=["v1","v2","v3","v4"];
-      return `<tr><td${compactLabelStyle(p)}>${esc(l)}</td>${values.map((value,i)=>{const target=prev?.[keys[i]];return `<td>${cell((p.financeId||p.pharma||p.isIndustry||p.isMetals)&&!p.gridValuation&&up&&isNum(price)&&price>0&&/^целевая цена/i.test(prev?.label||"")&&isNum(target)?(floorTargets?Math.max(0,target):target)/price-1:value)}</td>`;}).join("")}</tr>`}).join("");
+      return `<tr><td${p.isPower?' style="width:48%;min-width:180px;white-space:normal"':compactLabelStyle(p)}>${esc(l)}</td>${values.map((value,i)=>{const target=prev?.[keys[i]];
+        if(p.floorPowerTargets&&up&&target<=0&&isNum(target)&&/^целевая цена/i.test(prev.label)) return `<td>${forecastUp(-1)}</td>`;return `<td>${cell((p.financeId||p.pharma||p.isIndustry||p.isMetals)&&!p.gridValuation&&up&&isNum(price)&&price>0&&/^целевая цена/i.test(prev?.label||"")&&isNum(target)?(floorTargets?Math.max(0,target):target)/price-1:value)}</td>`;}).join("")}</tr>`}).join("");
     return `<div class="card"><h3>${nm[norm(b.method)]||esc(b.method)}</h3><p class="hint">Сценарии: «${esc(b.h1)}» и «${esc(b.h2)}»${b.h3?` · «${esc(b.h3)}»`:""}${b.h4?` · «${esc(b.h4)}»`:""}</p><div class="tbl" style="border:0"><table><thead><tr><th></th><th>${esc(b.h1)}</th>${periodTH(p,b.h2,null)}${b.h3?periodTH(p,b.h3,null):""}${b.h4?periodTH(p,b.h4,null):""}</tr></thead><tbody>${rows}</tbody></table></div></div>`}).join("");
+  if(p.isPower&&p.gridValuation){
+    const holding=p.holding?.average&&p.holding.scenarios.length?powerHoldingHTML(p.holding):"";
+    const result=p.gridValuation.values.map((value,i)=>`<div class="big"><span class="lbl">Итоговая целевая цена · ${esc(p.gridValuation.labels[i])}</span><b>${rub(value,true)}</b>${pctBadge(isNum(value)&&price>0?value/price-1:null)}</div>`).join("");
+    const dividend=p.gridDividendValuation.values.map((value,i)=>`<div class="tile"><span>Дивидендная оценка · ${esc(p.gridDividendValuation.labels[i])}</span><b>${rub(value,true)}</b></div>`).join("");
+    return `<div class="fc" style="grid-template-columns:minmax(0,1fr)">${cards}</div>${holding}<div class="final">${result}<div class="tile"><span>Текущая цена</span><b>${rub(price,true)}</b></div>${dividend}</div>`;
+  }
   if(p.gridValuation){
     const tiles=(title,series)=>series.values.map((value,i)=>`<div class="tile"><span>${title} · ${esc(series.labels[i])}</span><b>${rub(value,true)}</b>${pctBadge(isNum(value)&&price>0?value/price-1:null)}</div>`).join("");
     return `<div class="fc">${cards}</div><div class="tiles">${tiles("Итоговая целевая цена",p.gridValuation)}${tiles("Дивидендная оценка",p.gridDividendValuation)}</div>`;

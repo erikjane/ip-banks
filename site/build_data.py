@@ -392,6 +392,18 @@ def nonferrous_grids(grids):
     return result
 
 
+def enplus_holding_rows(rows):
+    start = next(i for i, row in enumerate(rows) if row[:1] == ["ДИСКОНТ ЗА ХОЛДИНГ"])
+    end = next(i for i in range(start + 1, len(rows))
+               if rows[i] and str(rows[i][0]).startswith("CC  (средняя по дисконту)"))
+    return [
+        ["EV/EBITDA энерго", rows[start - 1][1]],
+        *[["Сценарий дисконта", *row[:4]] for row in rows[start + 1:end]
+          if row and isinstance(row[0], (int, float)) and len(row) >= 4],
+        ["Средняя по дисконтам", *rows[end][3:5]],
+    ]
+
+
 def electricity_grids(grids):
     summary_end = 10 if "Ленэнерго" in grids else 8
     result = {"Средние": [row[:13] for row in grids["Средние"][2:summary_end]]}
@@ -426,6 +438,8 @@ def electricity_grids(grids):
             note = next((row[0] for row in rows[total + 3:] if row and str(row[0]).startswith("Последний полный отчет")), "")
             if note:
                 grid.append(["Комментарий к целевой цене", note])
+        if name == "ЭН+":
+            grid.extend(enplus_holding_rows(rows))
         if name == "ЭЛ5энерго":
             dividend = next(row for row in rows if row and str(row[0]).startswith("дивиденды на акцию"))
             if len(dividend) >= len(header) and isinstance(dividend[len(header) - 1], str):
