@@ -56,11 +56,6 @@
    "active": false
   },
   {
-   "id": "developers",
-   "name": "Застройщики",
-   "active": false
-  },
-  {
    "id": "consumer",
    "name": "Потребительский сектор",
    "active": true
