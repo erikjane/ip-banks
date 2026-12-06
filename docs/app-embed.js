@@ -428,6 +428,7 @@ const mval=(p,re)=>{const r=p.mult.find(m=>re.test(norm(m.label))); return r?ltm
 function compSummary(secId,c){
   const g=D.sectors[secId]?.sheets?.[c.sheet]; if(!g) return null;
   const p=parseCompany(g,secId==="finance"?c.id:null,["pharma","consumer","oilgas","nonferrous","grids","power","construction"].includes(secId),secId==="medicine",["oilgas","nonferrous"].includes(secId)), L=re=>ltm(p,findRow(p,re));
+  p.isNonferrous=secId==="nonferrous";
   if(secId==="medicine" && c.id==="mdmg") p.activityGrid=g;
   // дивиденд: LTM, либо прогнозный (столбец «Прогноз…»), если для компании так задано
   const dRow=findRow(p,/^дивиденды на акцию/i), fci=p.cols.findIndex(x=>x.kind==="fc");
@@ -647,7 +648,7 @@ function renderSector(secId){
     <td>${fmt(s.cap)}</td><td>${fmt(s.rev)}${secId==="medicine"?" "+(co.unit||"млрд ₽"):""}</td><td class="${c(s.mE,A.mE,1)}">${fmt(s.mE,"pct")}</td><td class="${c(s.mNet,A.mNet,1)}">${fmt(s.mNet,"pct")}</td>
     <td class="${isNum(s.pe)&&s.pe>0?c(s.pe,A.pe,-1):""}">${isNum(s.pe)&&s.pe<=0?'<span style="color:var(--muted)">убыток</span>':fmt(s.pe)}</td><td class="${secId==="metals"&&isNum(s.evE)&&s.evE<0&&s.ebitda<0?"bd":c(s.evE,A.evE,-1)}">${fmt(s.evE)}</td><td class="${isNum(s.debtE)&&s.debtE<0?(isNum(s.ebitda)&&s.ebitda<0?"bd":"gd"):c(s.debtE,A.debtE,-1)}">${fmt(s.debtE)}</td>
     <td class="${c(s.dy,A.dy,1)}">${fmt(s.dy,"pct")}${s.dyFc?' <small style="color:var(--muted)">(прогноз)</small>':""}</td><td>${up(s.up)}</td></tr>`).join("");
-  const notes=[A.peLoss.length?`P/E: ${A.peLoss.join(", ")} — убыток, в средний P/E не ${A.peLoss.length>1?"входят":"входит"}.`:"", A.pbOut.length?`P/B: ${A.pbOut.join(", ")} — собственный капитал маленький, в средний P/B не ${A.pbOut.length>1?"входят":"входит"}.`:""].filter(Boolean).join(" ");
+  const notes=[A.peLoss.length?`P/E: ${A.peLoss.join(", ")} — убыток, в средний P/E не ${A.peLoss.length>1?"входят":"входит"}.`:"", A.pbOut.length?`P/B: ${A.pbOut.join(", ")} — собственный капитал маленький, в средний P/B не ${A.pbOut.length>1?"входят":"входит"}.`:"", secId==="nonferrous"&&isNum(A.evE)?`Средний EV/EBITDA (${fmt(A.evE)}×) рассчитан без аномального значения Ависмы.`:""].filter(Boolean).join(" ");
   app.innerHTML=`<div class="crumbs"><a href="#sectors">Отрасли</a> / ${esc(S.name)}</div>
     <h1>${esc(S.name)}</h1><p class="sub">${["industry","metals","nonferrous"].includes(secId)?`${A.nAvg} компании в среднем`:`${A.n} компании в среднем`} · МСФО · LTM — последние 12 месяцев · ${secId==="medicine"?"капитализация в млрд ₽":"суммы в млрд ₽"}</p>
     ${secId==="construction"?constructionNav(false):""}
@@ -1101,7 +1102,7 @@ function multHTML(p,mode){
   const ebRow=findRow(p,/^(скорр\.?\s*)?(ebitda|oibda)/i);
   const body=p.mult.map(m=>{const label=norm(m.label);
     const roe=(p.financeId||p.isMedicine)&&/^roe(?:\s*[,(:]\s*%\)?)?$/i.test(label);
-    const pct=roe||(p.pharma&&/^(roe(?:\s*[,(:]\s*%\)?)?|free\s*float|инфляция)$/i.test(label))||((p.financeId||p.isMedicine)&&/^(free\s*float|e\/p)$/i.test(label)); const val=v=>fmt(v,pct?"pct":""); const debt=/^долг/.test(norm(m.label)), cls=(v,i)=>!isNum(v)?"":p.isMetals&&label==="ev/ebitda"&&v<0&&ebRow?.vals[i]<0?"hi":(debt&&v<0)?(ebRow&&isNum(ebRow.vals[i])&&ebRow.vals[i]<0?"hi badneg":"lo goodneg"):!isNum(m.avg)?"":((p.financeId||roe)&&(val(v)===val(m.avg)||(pct&&Math.abs(v-m.avg)<0.001)))?"nm":roe?(v>m.avg?"lo":"hi"):(v<0&&!debt)?"nm":v<m.avg?"lo":v>m.avg?"hi":"";
+    const pct=roe||(p.isNonferrous&&label==="e/p")||(p.pharma&&/^(roe(?:\s*[,(:]\s*%\)?)?|free\s*float|инфляция)$/i.test(label))||((p.financeId||p.isMedicine)&&/^(free\s*float|e\/p)$/i.test(label)); const val=v=>fmt(v,pct?"pct":""); const debt=/^долг/.test(norm(m.label)), cls=(v,i)=>!isNum(v)?"":p.isMetals&&label==="ev/ebitda"&&v<0&&ebRow?.vals[i]<0?"hi":(debt&&v<0)?(ebRow&&isNum(ebRow.vals[i])&&ebRow.vals[i]<0?"hi badneg":"lo goodneg"):!isNum(m.avg)?"":((p.financeId||roe)&&(val(v)===val(m.avg)||(pct&&Math.abs(v-m.avg)<0.001)))?"nm":roe?(v>m.avg?"lo":"hi"):(v<0&&!debt)?"nm":v<m.avg?"lo":v>m.avg?"hi":"";
     return `<tr><td${compactLabelStyle(p)}>${esc(m.label)}</td><td class="avg"><b>${val(m.avg)}</b></td>${cols.map(i=>`<td class="${p.cols[i].kind==="ltm"?"ltm":""} ${cls(m.vals[i],i)}">${val(m.vals[i])}</td>`).join("")}</tr>`}).join("");
   return `<div class="tbl fin"><table><thead><tr><th>Мультипликатор</th><th class="avg">Среднее</th>${th}</tr></thead><tbody>${body}</tbody></table></div>
     <div class="legend2"><span><i style="background:#DCFCE7"></i>ниже своего среднего — дешевле истории</span><span><i style="background:#FEE2E2"></i>выше среднего — дороже истории</span><span><i style="background:#F1F5F9"></i>${p.financeId||p.isMedicine?"серым — на уровне среднего или отрицательный (убыток)":"серым — отрицательный (убыток), не сравнивается"}</span>${p.financeId||p.isMedicine?'<span>ROE: выше среднего — зелёный, ниже — красный.</span>':""}</div>`;

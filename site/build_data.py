@@ -360,6 +360,16 @@ def nonferrous_grids(grids):
             continue
         header = rows[0]
         columns = [i for i, value in enumerate(header) if i < 2 or value]
+        if name in {"Норникель", "Алроса", "Русал в долларах"}:
+            first = next(i for i, value in enumerate(header)
+                         if str(value).startswith(("П2026", "Прогноз 2026")))
+            rate_row = next(row for row in rows if row and str(row[0]).lower().startswith("курс доллара"))
+            forecast_columns = range(first, first + (2 if name == "Русал в долларах" else 3))
+            if any(i >= len(rate_row) or not isinstance(rate_row[i], (int, float)) for i in forecast_columns):
+                raise ValueError(f"{name}: отсутствует курс в прогнозном сценарии")
+            columns = [i for i in columns if i < first] + list(forecast_columns)
+            header = [*header[:first], *(f"П2026 · USD/RUB {rate_row[i]:g}".replace(".", ",")
+                                         for i in forecast_columns)]
         mult = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторы")
         forecast = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторный прогноз")
         mult_end = next(i for i in range(mult + 1, forecast) if not rows[i] or not rows[i][0])
@@ -394,8 +404,6 @@ def nonferrous_grids(grids):
         if name in notes:
             r, c = notes[name]
             note = rows[r - 1][c - 1]
-        elif name == "Русал в долларах":
-            note = next((r[13] for r in grids["Средние"] if len(r) > 13 and r[0] == "RUAL"), "")
         if isinstance(note, str) and note.strip():
             grid.append(["Комментарий к целевой цене", note])
         result[name] = trim_grid(grid)
