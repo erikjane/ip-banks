@@ -259,9 +259,48 @@ def pharma_grids(grids):
     return result
 
 
+def consumer_overview_notes(summary):
+    if any(row and str(row[0]).startswith("*Абрау Дюрсо") for row in summary):
+        return [["«Абрау-Дюрсо» публикует отчётность раз в год. Отчётность за 2026 год пока отсутствует. Ликвидность акций низкая."]]
+    return []
+
+
+def oilgas_overview(summary):
+    labels = {
+        "LTM нефтяного сегмента": ("oil", "Среднее LTM"),
+        "Ср. исторический нефтяного сегмента": ("oil", "Историческое среднее"),
+        "LTM газовый сегмент": ("gas", "Среднее LTM"),
+        "Ср. исторический газового сегмента": ("gas", "Историческое среднее"),
+    }
+    return {
+        "Сегментные мультипликаторы": [[*labels[row[1]], row[5], row[6]]
+                                      for row in summary if len(row) > 6 and row[1] in labels],
+        "Примечания к сводной": [["По Башнефти использованы данные за 2025 год. Отчётность за 2026 год пока отсутствует."]]
+        if any(len(row) > 1 and str(row[1]).startswith("*Башнефть данные 2025") for row in summary) else [],
+    }
+
+
+def construction_overview_notes(summary):
+    return [[row[0].removeprefix("* ").strip()] for row in summary if row and
+            str(row[0]).startswith(("* Для расчета", "Данные методы позволяют"))] + [
+        ["Риски по оценке аналитика. У Эталона есть вопросы к сделкам с материнской компанией. "
+         "У Самолёта и АПРИ высокая долговая нагрузка. У Глоракса ограниченный запас прочности, "
+         "а аудитор обращает внимание на непрерывность деятельности."]
+        for row in summary if row and str(row[0]).startswith("!!! На сегодня ситуация")
+    ]
+
+
+APRI_VALUATION_NOTE = (
+    "Форвардная целевая цена АПРИ рассчитана только по нормализованной прибыли (Mid-Cycle P/E). "
+    "Компания не заказывает и не публикует регулярную независимую оценку портфеля, "
+    "поэтому метод NAV для АПРИ не применялся."
+)
+
+
 def consumer_grids(grids, summary_notes):
     summary = grids["средние"]
     result = {"средние": [summary[2][:12], *(row[:12] for row in summary[3:7])]}
+    result["Примечания к сводной"] = consumer_overview_notes(summary)
     comment_cells = {"Русагро": ((81, 10), (86, 6)), "Инарктика": ((68, 13),)}
     for name, rows in grids.items():
         if name == "средние":
@@ -269,6 +308,8 @@ def consumer_grids(grids, summary_notes):
         header = rows[0][:]
         header = ["LTM" if str(v).startswith("LTM") else str(v).rstrip("*") if isinstance(v, str) else v
                   for v in header]
+        if name == "Инарктика":
+            header = ["П2028-2029" if value == "2028-2029" else value for value in header]
         ltm = header.index("LTM")
         forecast = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторный прогноз")
         mult = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторы")
@@ -305,10 +346,8 @@ def oilgas_grids(grids):
         *[[row[1].rstrip("*"), row[8], row[10], row[7], *row[2:7]]
           for row in summary[3:] if len(row) > 10 and row[0] in ("LKOH", "ROSN", "TATN", "SIBN", "BANE", "NVTK", "GAZP")],
     ]}
-    comment_cells = {
-        "Лукойл": [(54, 8)], "Татнефть": [(55, 22)], "Газпромнефть": [(61, 30)],
-        "Башнефть": [(74, 5)], "Газпром": [(54, 6), (56, 6), (57, 6)], "Новатэк": [(77, 5)],
-    }
+    result.update(oilgas_overview(summary))
+    comment_cells = {"Газпром": [(54, 6), (56, 6), (57, 6)]}
     for name, rows in grids.items():
         if name == "Средние":
             continue
@@ -340,8 +379,6 @@ def oilgas_grids(grids):
             grid.append([])
         comments = [rows[r - 1][c - 1].strip() for r, c in comment_cells.get(name, ())
                     if len(rows) >= r and len(rows[r - 1]) >= c and isinstance(rows[r - 1][c - 1], str)]
-        if name == "Башнефть":
-            comments.insert(0, "Данные за 2025 год. Указанная в модели оценка относится к обыкновенным акциям.")
         if comments:
             grid.append(["Комментарий к целевой цене", "\n\n".join(comments)])
         result[name] = trim_grid(grid)
@@ -426,6 +463,7 @@ def construction_grids(grids):
     companies = {name.casefold() for name in grids if name != "средние"}
     result = {"средние": [row[:11] for row in summary[header + 1:]
                            if row and str(row[0]).rstrip("*").casefold() in companies]}
+    result["Примечания к сводной"] = construction_overview_notes(summary)
     note = next((row[0].removeprefix("* ").strip() for row in summary
                  if row and str(row[0]).startswith("* Для расчета")), "")
     for name, rows in grids.items():
@@ -455,8 +493,9 @@ def construction_grids(grids):
             if total is not None:
                 grid.extend([[], ["Сценарии итоговой оценки", *rows[total + 1][1:3]],
                              ["Итоговые цели", *rows[total + 2][1:3]]])
-        if note:
-            grid.append(["Комментарий к целевой цене", note])
+        target_note = APRI_VALUATION_NOTE if name == "Апри" else note
+        if target_note:
+            grid.append(["Комментарий к целевой цене", target_note])
         result[name] = trim_grid(grid)
     return result
 

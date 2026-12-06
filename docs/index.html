@@ -662,7 +662,7 @@ const mval=(p,re)=>{const r=p.mult.find(m=>re.test(norm(m.label))); return r?ltm
 function compSummary(secId,c){
   const g=D.sectors[secId]?.sheets?.[c.sheet]; if(!g) return null;
   const p=parseCompany(g,secId==="finance"?c.id:null,["pharma","consumer","oilgas","nonferrous","grids","power","construction"].includes(secId),secId==="medicine",["oilgas","nonferrous"].includes(secId)), L=re=>ltm(p,findRow(p,re));
-  p.isNonferrous=secId==="nonferrous";
+  p.percentEarningsYield=["nonferrous","consumer","oilgas","construction"].includes(secId);
   if(secId==="medicine" && c.id==="mdmg") p.activityGrid=g;
   // дивиденд: LTM, либо прогнозный (столбец «Прогноз…»), если для компании так задано
   const dRow=findRow(p,/^дивиденды на акцию/i), fci=p.cols.findIndex(x=>x.kind==="fc");
@@ -826,6 +826,9 @@ function avgFinal(f,price){
 function secAverages(secId){
   const S=SECTORS[secId]; if(!S||!D.sectors[secId]) return null;
   const rows=S.companies.map(c=>({c, s:compSummary(secId,c)})).filter(x=>x.s);
+  return summarizeSectorRows(rows);
+}
+function summarizeSectorRows(rows){
   const avg=(k,ok)=>{const v=rows.filter(x=>!x.c.noAvg&&(!ok||x.s[ok])).map(x=>x.s[k]).filter(isNum); return v.length? v.reduce((a,b)=>a+b,0)/v.length : null;};
   const pePos=(()=>{const v=rows.filter(x=>!x.c.noAvg).map(x=>x.s.pe).filter(v=>isNum(v)&&v>0); return v.length? v.reduce((a,b)=>a+b,0)/v.length : null;})();
   return {rows, n:rows.length, nAvg:rows.filter(x=>!x.c.noAvg).length, noAvg:rows.filter(x=>x.c.noAvg).map(x=>x.c.short), pe:pePos, peLoss:rows.filter(x=>isNum(x.s.pe)&&x.s.pe<=0).map(x=>x.c.short), evE:avg("evE"), debtE:avg("debtE"), pb:avg("pb","pbOk"), roe:avg("roe"),
@@ -878,35 +881,55 @@ function renderSector(secId){
   const c=(v,avg,d)=>!isNum(v)||!isNum(avg)?"":(v-avg)*d>Math.abs(avg)*0.03?"gd":(avg-v)*d>Math.abs(avg)*0.03?"bd":"";
   const up=v=>isNum(v)&&v>-0.999?pctBadge(v):"—";
   if(S.kind==="fin") return renderSectorFin(secId,S,A,app,btns,c,up);
-  const body=A.rows.map(({c:co,s})=>`<tr class="link" onclick="location.hash='${secId}-${co.id}'"><td>${esc(co.short)} <small style="color:var(--muted)">${co.ticker}</small></td>
+  const isOilGas=secId==="oilgas";
+  const sheets=D.sectors[secId].sheets;
+  const segments=isOilGas?[["oil","Нефтяной сегмент"],["gas","Газовый сегмент"]].map(([key,title])=>{
+    const gasIds=["gazp","nvtk"];
+    const summary=summarizeSectorRows(A.rows.filter(({c})=>gasIds.includes(c.id)===(key==="gas")));
+    const benchmarks=(sheets["Сегментные мультипликаторы"]??[]).filter(row=>row[0]===key);
+    const ltm=benchmarks.find(row=>row[1]==="Среднее LTM");
+    return {key,title,benchmarks,summary:ltm?{...summary,evE:ltm[2],pe:ltm[3]}:summary};
+  }):[];
+  const companyRows=A=>A.rows.map(({c:co,s})=>`<tr class="link" onclick="location.hash='${secId}-${co.id}'"><td>${esc(co.short)} <small style="color:var(--muted)">${co.ticker}</small></td>
     <td>${fmt(s.cap)}</td><td>${fmt(s.rev)}${secId==="medicine"?" "+(co.unit||"млрд ₽"):""}</td><td class="${c(s.mE,A.mE,1)}">${fmt(s.mE,"pct")}</td><td class="${c(s.mNet,A.mNet,1)}">${fmt(s.mNet,"pct")}</td>
     <td class="${isNum(s.pe)&&s.pe>0?c(s.pe,A.pe,-1):""}">${isNum(s.pe)&&s.pe<=0?'<span style="color:var(--muted)">убыток</span>':fmt(s.pe)}</td><td class="${secId==="metals"&&isNum(s.evE)&&s.evE<0&&s.ebitda<0?"bd":c(s.evE,A.evE,-1)}">${fmt(s.evE)}</td><td class="${isNum(s.debtE)&&s.debtE<0?(isNum(s.ebitda)&&s.ebitda<0?"bd":"gd"):c(s.debtE,A.debtE,-1)}">${fmt(s.debtE)}</td>
     <td class="${c(s.dy,A.dy,1)}">${fmt(s.dy,"pct")}${s.dyFc?' <small style="color:var(--muted)">(прогноз)</small>':""}</td><td>${up(s.up)}</td></tr>`).join("");
   const notes=[A.peLoss.length?`P/E: ${A.peLoss.join(", ")} — убыток, в средний P/E не ${A.peLoss.length>1?"входят":"входит"}.`:"", A.pbOut.length?`P/B: ${A.pbOut.join(", ")} — собственный капитал маленький, в средний P/B не ${A.pbOut.length>1?"входят":"входит"}.`:"", secId==="nonferrous"&&isNum(A.evE)?`Средний EV/EBITDA (${fmt(A.evE)}×) рассчитан без аномального значения Ависмы.`:""].filter(Boolean).join(" ");
+  const chartGroups=isOilGas?segments:[{key:"",title:S.name,summary:A}];
+  const averageRow=A=>`<tr class="total"><td>${isOilGas?"Среднее LTM":"Среднее"}</td><td></td><td></td><td>${fmt(A.mE,"pct")}</td><td>${fmt(A.mNet,"pct")}</td><td>${fmt(A.pe)}</td><td>${fmt(A.evE)}</td><td>${fmt(A.debtE)}</td><td>${fmt(A.dy,"pct")}</td><td></td></tr>`;
   app.innerHTML=`<div class="crumbs"><a href="#sectors">Отрасли</a> / ${esc(S.name)}</div>
     <h1>${esc(S.name)}</h1><p class="sub">${["industry","metals","nonferrous"].includes(secId)?`${A.nAvg} компании в среднем`:`${A.n} компании в среднем`} · МСФО · LTM — последние 12 месяцев · ${secId==="medicine"?"капитализация в млрд ₽":"суммы в млрд ₽"}</p>
     ${secId==="construction"?constructionNav(false):""}
     ${A.rows.filter(x=>x.c.banner).map(x=>`<div class="card notebar"><b>${esc(x.c.short)}:</b> ${esc(x.c.banner)}</div>`).join("")}
-    <div class="tiles">
+    ${isOilGas?"":`<div class="tiles">
       <div class="tile"><span>Средний P/E</span><b>${fmt(A.pe)}</b></div>
       <div class="tile"><span>Средний EV/EBITDA</span><b>${fmt(A.evE)}</b></div>
       <div class="tile"><span>Средний Долг/EBITDA</span><b>${fmt(A.debtE)}</b></div>
       <div class="tile"><span>Рентабельность EBITDA</span><b>${fmt(A.mE,"pct")}</b></div>
       <div class="tile"><span>Средняя див. доходность${["fertilizers","pharma","industry","metals","consumer","oilgas","nonferrous","grids","power","construction"].includes(secId)?" (прогноз)":""}</span><b>${fmt(A.dy,"pct")}</b></div>
-    </div>
+    </div>`}
     <h2>Компании</h2><div class="bankbtns">${btns}</div>
     <h2>Сравнение компаний</h2>
-    <div class="tbl compact wrapth"><table><thead><tr><th>Компания</th><th>Капитализация, млрд ₽</th><th>Выручка LTM${secId==="medicine"?"":", млрд ₽"}</th><th>Рентаб. EBITDA</th><th>Чистая рентаб.</th><th>P/E</th><th>EV/EBITDA</th><th>Долг/EBITDA</th><th>Див. доходность</th><th>Апсайд к справедливой</th></tr></thead><tbody>${body}
-      <tr class="total"><td>Среднее</td><td></td><td></td><td>${fmt(A.mE,"pct")}</td><td>${fmt(A.mNet,"pct")}</td><td>${fmt(A.pe)}</td><td>${fmt(A.evE)}</td><td>${fmt(A.debtE)}</td><td>${fmt(A.dy,"pct")}</td><td></td></tr></tbody></table></div>
+    <div class="tbl compact wrapth"><table><thead><tr><th>Компания</th><th>Капитализация, млрд ₽</th><th>Выручка LTM${secId==="medicine"?"":", млрд ₽"}</th><th>Рентаб. EBITDA</th><th>Чистая рентаб.</th><th>P/E</th><th>EV/EBITDA</th><th>Долг/EBITDA</th><th>Див. доходность</th><th>Апсайд к справедливой</th></tr></thead><tbody>${isOilGas?segments.map(({title,summary,benchmarks})=>`
+      <tr class="grp"><td colspan="10">${title}</td></tr>${companyRows(summary)}${averageRow(summary)}
+      ${benchmarks.filter(row=>row[1]==="Историческое среднее").map(([,label,evE,pe])=>`
+        <tr class="total"><td>${esc(label)}</td><td colspan="4"></td><td>${fmt(pe)}</td><td>${fmt(evE)}</td><td colspan="3"></td></tr>`).join("")}`).join(""):`${companyRows(A)}${averageRow(A)}`}</tbody></table></div>
     <div class="legend2"><span><i style="background:#DCFCE7"></i>лучше среднего: рентабельность и дивиденды выше, мультипликаторы и долг ниже</span><span><i style="background:#FEE2E2"></i>хуже среднего</span></div>
+    ${(sheets["Примечания к сводной"]??[]).map(([note])=>`<p class="note">${esc(note)}</p>`).join("")}
     ${notes?`<p class="note">${esc(notes)}</p>`:""}
     ${secId==="metals"?`<p class="note">Средние рассчитаны по ММК, «Северстали» и НЛМК. В средний P/E входят только положительные значения.</p>`:""}
     ${secId==="industry"?`<p class="note">«Сегежа» использует OIBDA и исключена из средних по сектору согласно сводному листу. При отрицательной OIBDA мультипликаторы на её основе не показываются в сводной.</p>`:""}
     <h2>Оценка компаний: Долг/EBITDA и EV/EBITDA (LTM)</h2>
-    <div class="card zoomcard">${zoomBtn()}<div class="chart-wrap" style="height:420px"><canvas id="bub"></canvas></div>
-      <p class="note" style="margin:10px 0 0">Размер кружка — капитализация. Пунктир — средние по отрасли. Левее и ниже — дешевле и с меньшим долгом.</p></div>`;
-  if(window.Chart){ Chart.defaults.font.family="Manrope"; Chart.defaults.color="#475569"; charts.push(new Chart(document.getElementById("bub"),bubbleChart(A,false,secId)));
-    app.querySelector(".zoombtn").onclick=()=>openZoom(`${S.name}: Долг/EBITDA и EV/EBITDA (LTM)`, big=>bubbleChart(A,big,secId)); }
+    ${chartGroups.map(({key,title})=>`<div class="card zoomcard">${isOilGas?`<h3>${title}</h3>`:""}${zoomBtn()}
+      <div class="chart-wrap" style="height:420px"><canvas id="bub${key}"></canvas></div>
+      <p class="note" style="margin:10px 0 0">Размер кружка — капитализация. Пунктир — средние по ${isOilGas?"сегменту":"отрасли"}. Левее и ниже — дешевле и с меньшим долгом.</p></div>`).join("")}`;
+  if(window.Chart){
+    Chart.defaults.font.family="Manrope"; Chart.defaults.color="#475569";
+    chartGroups.forEach(({key,title,summary},i)=>{
+      charts.push(new Chart(document.getElementById("bub"+key),bubbleChart(summary,false,secId)));
+      app.querySelectorAll(".zoombtn")[i].onclick=()=>openZoom(`${title}: Долг/EBITDA и EV/EBITDA (LTM)`,big=>bubbleChart(summary,big,secId));
+    });
+  }
 }
 // увеличенный график во всплывающем окне
 function openZoom(title, cfgFn){
@@ -1307,7 +1330,7 @@ function compactLabelStyle(p){
   return p.compactLabels?' style="width:13rem;min-width:11rem;max-width:13rem;white-space:normal;overflow-wrap:anywhere;line-height:1.3"':"";
 }
 function tableHTML(p,mode){
-  const cols=p.cols.map((c,i)=>i).filter(i=>mode==="all"||(mode==="year"?p.cols[i].kind!=="q":p.cols[i].kind!=="year")).filter(i=>p.blocks.some(b=>b.rows.some(r=>isNum(r.vals[i]))));
+  const cols=p.cols.map((c,i)=>i).filter(i=>mode==="all"||(mode==="year"?p.cols[i].kind!=="q":p.cols[i].kind!=="year")).filter(i=>p.blocks.some(b=>b.rows.some(r=>isNum(r.vals[i])))).filter(i=>mode!=="q"||p.cols[i].label!=="П2028-2029");
   const th=cols.map(i=>periodTH(p,p.cols[i].label,p.cols[i].kind==="ltm"?"ltm":"")).join("");
   const compact=p.financeId==="moex"||p.financeId==="sfin";
   const labelStyle=compactLabelStyle(p)||(compact?' style="min-width:180px;max-width:210px;white-space:normal"':"");
@@ -1336,7 +1359,7 @@ function multHTML(p,mode){
   const ebRow=findRow(p,/^(скорр\.?\s*)?(ebitda|oibda)/i);
   const body=p.mult.map(m=>{const label=norm(m.label);
     const roe=(p.financeId||p.isMedicine)&&/^roe(?:\s*[,(:]\s*%\)?)?$/i.test(label);
-    const pct=roe||(p.isNonferrous&&label==="e/p")||(p.pharma&&/^(roe(?:\s*[,(:]\s*%\)?)?|free\s*float|инфляция)$/i.test(label))||((p.financeId||p.isMedicine)&&/^(free\s*float|e\/p)$/i.test(label)); const val=v=>fmt(v,pct?"pct":""); const debt=/^долг/.test(norm(m.label)), cls=(v,i)=>!isNum(v)?"":p.isMetals&&label==="ev/ebitda"&&v<0&&ebRow?.vals[i]<0?"hi":(debt&&v<0)?(ebRow&&isNum(ebRow.vals[i])&&ebRow.vals[i]<0?"hi badneg":"lo goodneg"):!isNum(m.avg)?"":((p.financeId||roe)&&(val(v)===val(m.avg)||(pct&&Math.abs(v-m.avg)<0.001)))?"nm":roe?(v>m.avg?"lo":"hi"):(v<0&&!debt)?"nm":v<m.avg?"lo":v>m.avg?"hi":"";
+    const pct=roe||(p.percentEarningsYield&&label==="e/p")||(p.pharma&&/^(roe(?:\s*[,(:]\s*%\)?)?|free\s*float|инфляция)$/i.test(label))||((p.financeId||p.isMedicine)&&/^(free\s*float|e\/p)$/i.test(label)); const val=v=>fmt(v,pct?"pct":""); const debt=/^долг/.test(norm(m.label)), cls=(v,i)=>!isNum(v)?"":p.isMetals&&label==="ev/ebitda"&&v<0&&ebRow?.vals[i]<0?"hi":(debt&&v<0)?(ebRow&&isNum(ebRow.vals[i])&&ebRow.vals[i]<0?"hi badneg":"lo goodneg"):!isNum(m.avg)?"":((p.financeId||roe)&&(val(v)===val(m.avg)||(pct&&Math.abs(v-m.avg)<0.001)))?"nm":roe?(v>m.avg?"lo":"hi"):(v<0&&!debt)?"nm":v<m.avg?"lo":v>m.avg?"hi":"";
     return `<tr><td${compactLabelStyle(p)}>${esc(m.label)}</td><td class="avg"><b>${val(m.avg)}</b></td>${cols.map(i=>`<td class="${p.cols[i].kind==="ltm"?"ltm":""} ${cls(m.vals[i],i)}">${val(m.vals[i])}</td>`).join("")}</tr>`}).join("");
   return `<div class="tbl fin"><table><thead><tr><th>Мультипликатор</th><th class="avg">Среднее</th>${th}</tr></thead><tbody>${body}</tbody></table></div>
     <div class="legend2"><span><i style="background:#DCFCE7"></i>ниже своего среднего — дешевле истории</span><span><i style="background:#FEE2E2"></i>выше среднего — дороже истории</span><span><i style="background:#F1F5F9"></i>${p.financeId||p.isMedicine?"серым — на уровне среднего или отрицательный (убыток)":"серым — отрицательный (убыток), не сравнивается"}</span>${p.financeId||p.isMedicine?'<span>ROE: выше среднего — зелёный, ниже — красный.</span>':""}</div>`;
