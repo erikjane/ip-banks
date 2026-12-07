@@ -405,8 +405,11 @@ def nonferrous_grids(grids):
             if any(i >= len(rate_row) or not isinstance(rate_row[i], (int, float)) for i in forecast_columns):
                 raise ValueError(f"{name}: отсутствует курс в прогнозном сценарии")
             columns = [i for i in columns if i < first] + list(forecast_columns)
-            header = [*header[:first], *(f"П2026 · USD/RUB {rate_row[i]:g}".replace(".", ",")
-                                         for i in forecast_columns)]
+            labels = []
+            for i in forecast_columns:
+                rate = f"{rate_row[i]:.2f}" if name == "Норникель" and i == forecast_columns[-1] else f"{rate_row[i]:g}"
+                labels.append(f"П2026 · USD/RUB {rate}".replace(".", ","))
+            header = [*header[:first], *labels]
         mult = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторы")
         forecast = next(i for i, row in enumerate(rows) if row and row[0] == "Мультипликаторный прогноз")
         mult_end = next(i for i in range(mult + 1, forecast) if not rows[i] or not rows[i][0])

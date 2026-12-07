@@ -530,10 +530,11 @@ function compSummary(secId,c){
     out.dy=isNum(out.dps)&&out.price>0?out.dps/out.price:null;
     const series=(label,values)=>({labels:g.find(row=>row[0]===label)?.slice(1)??[],
       values:g.find(row=>row[0]===values)?.slice(1)??[]});
-    out.dividendNote=g.find(row=>row[0]==="Комментарий к дивидендам")?.[1];
+    out.dividendNote=c.id==="mrkc"?"Компания часто меняет свои прогнозы, снижает дивидендные выплаты.":g.find(row=>row[0]==="Комментарий к дивидендам")?.[1];
     p.gridValuation=series("Сценарии итоговой оценки","Итоговые цели");
-    p.isPower=secId==="power";
-    p.floorPowerTargets=p.isPower&&["hydr","enpg"].includes(c.id);
+    p.wideGridValuation=true;
+    p.isElectricGrid=secId==="grids";
+    p.floorPowerTargets=secId==="power"&&["hydr","enpg"].includes(c.id);
     if(secId==="power"&&c.id==="enpg"){
       p.holding={benchmark:g.find(r=>r[0]==="EV/EBITDA энерго")?.[1],
         scenarios:g.filter(r=>r[0]==="Сценарий дисконта"),
@@ -657,7 +658,7 @@ function renderSector(secId){
     return {key,title,benchmarks,summary:ltm?{...summary,evE:ltm[2],pe:ltm[3]}:summary};
   }):[];
   const companyRows=A=>A.rows.map(({c:co,s})=>`<tr class="link" onclick="location.hash='${secId}-${co.id}'"><td>${esc(co.short)} <small style="color:var(--muted)">${co.ticker}</small></td>
-    <td>${fmt(s.cap)}</td><td>${fmt(s.rev)}${secId==="medicine"?" "+(co.unit||"млрд ₽"):""}</td><td class="${c(s.mE,A.mE,1)}">${fmt(s.mE,"pct")}</td><td class="${c(s.mNet,A.mNet,1)}">${fmt(s.mNet,"pct")}</td>
+    <td>${fmt(s.cap)}</td><td>${fmt(s.rev)}${secId==="medicine"?" "+(co.unit||"млрд ₽"):""}</td><td class="${isOilGas&&co.id==="rosn"&&isNum(s.mE)&&isNum(A.mE)&&s.mE>A.mE?"gd":c(s.mE,A.mE,1)}">${fmt(s.mE,"pct")}</td><td class="${c(s.mNet,A.mNet,1)}">${fmt(s.mNet,"pct")}</td>
     <td class="${isNum(s.pe)&&s.pe>0?c(s.pe,A.pe,-1):""}">${isNum(s.pe)&&s.pe<=0?'<span style="color:var(--muted)">убыток</span>':fmt(s.pe)}</td><td class="${secId==="metals"&&isNum(s.evE)&&s.evE<0&&s.ebitda<0?"bd":c(s.evE,A.evE,-1)}">${fmt(s.evE)}</td><td class="${isNum(s.debtE)&&s.debtE<0?(isNum(s.ebitda)&&s.ebitda<0?"bd":"gd"):c(s.debtE,A.debtE,-1)}">${fmt(s.debtE)}</td>
     <td class="${c(s.dy,A.dy,1)}">${fmt(s.dy,"pct")}${s.dyFc?' <small style="color:var(--muted)">(прогноз)</small>':""}</td><td>${up(s.up)}</td></tr>`).join("");
   const notes=[A.peLoss.length?`P/E: ${A.peLoss.join(", ")} — убыток, в средний P/E не ${A.peLoss.length>1?"входят":"входит"}.`:"", A.pbOut.length?`P/B: ${A.pbOut.join(", ")} — собственный капитал маленький, в средний P/B не ${A.pbOut.length>1?"входят":"входит"}.`:"", secId==="nonferrous"&&isNum(A.evE)?`Средний EV/EBITDA (${fmt(A.evE)}×) рассчитан без аномального значения Ависмы.`:""].filter(Boolean).join(" ");
@@ -1093,10 +1094,11 @@ function periodTH(p,label,cls=""){
   return `<th${cls===null?"":` class="${cls}"`}>${esc(label)}</th>`;
 }
 function compactLabelStyle(p){
+  if(p.isElectricGrid) return ' style="width:16rem;min-width:14rem;max-width:16rem;white-space:normal;line-height:1.35"';
   return p.compactLabels?' style="width:13rem;min-width:11rem;max-width:13rem;white-space:normal;overflow-wrap:anywhere;line-height:1.3"':"";
 }
 function tableHTML(p,mode){
-  const cols=p.cols.map((c,i)=>i).filter(i=>mode==="all"||(mode==="year"?p.cols[i].kind!=="q":p.cols[i].kind!=="year")).filter(i=>p.blocks.some(b=>b.rows.some(r=>isNum(r.vals[i])))).filter(i=>mode!=="q"||p.cols[i].label!=="П2028-2029");
+  const cols=p.cols.map((c,i)=>i).filter(i=>mode==="all"||(mode==="year"?p.cols[i].kind!=="q":p.cols[i].kind!=="year")).filter(i=>p.blocks.some(b=>b.rows.some(r=>isNum(r.vals[i]))));
   const th=cols.map(i=>periodTH(p,p.cols[i].label,p.cols[i].kind==="ltm"?"ltm":"")).join("");
   const compact=p.financeId==="moex"||p.financeId==="sfin";
   const labelStyle=compactLabelStyle(p)||(compact?' style="min-width:180px;max-width:210px;white-space:normal"':"");
@@ -1173,13 +1175,13 @@ function fcHTML(p,price,avg){
       const values=[r.v1,r.v2,...(b.h3?[r.v3]:[]),...(b.h4?[r.v4]:[])];
       const prev=b.rows[index-1];
       const keys=["v1","v2","v3","v4"];
-      return `<tr><td${p.isPower?' style="width:48%;min-width:180px;white-space:normal"':compactLabelStyle(p)}>${esc(l)}</td>${values.map((value,i)=>{const target=prev?.[keys[i]];
+      return `<tr><td${p.wideGridValuation?' style="width:48%;min-width:180px;white-space:normal"':compactLabelStyle(p)}>${esc(l)}</td>${values.map((value,i)=>{const target=prev?.[keys[i]];
         if(p.floorPowerTargets&&up&&target<=0&&isNum(target)&&/^целевая цена/i.test(prev.label)) return `<td>${forecastUp(-1)}</td>`;return `<td>${cell((p.financeId||p.pharma||p.isIndustry||p.isMetals)&&!p.gridValuation&&up&&isNum(price)&&price>0&&/^целевая цена/i.test(prev?.label||"")&&isNum(target)?(floorTargets?Math.max(0,target):target)/price-1:value)}</td>`;}).join("")}</tr>`}).join("");
     return `<div class="card"><h3>${nm[norm(b.method)]||esc(b.method)}</h3><p class="hint">Сценарии: «${esc(b.h1)}» и «${esc(b.h2)}»${b.h3?` · «${esc(b.h3)}»`:""}${b.h4?` · «${esc(b.h4)}»`:""}</p><div class="tbl" style="border:0"><table><thead><tr><th></th><th>${esc(b.h1)}</th>${periodTH(p,b.h2,null)}${b.h3?periodTH(p,b.h3,null):""}${b.h4?periodTH(p,b.h4,null):""}</tr></thead><tbody>${rows}</tbody></table></div></div>`}).join("");
-  if(p.isPower&&p.gridValuation){
+  if(p.wideGridValuation&&p.gridValuation){
     const holding=p.holding?.average&&p.holding.scenarios.length?powerHoldingHTML(p.holding):"";
     const result=p.gridValuation.values.map((value,i)=>`<div class="big"><span class="lbl">Итоговая целевая цена · ${esc(p.gridValuation.labels[i])}</span><b>${rub(value,true)}</b>${pctBadge(isNum(value)&&price>0?value/price-1:null)}</div>`).join("");
-    const dividend=p.gridDividendValuation.values.map((value,i)=>`<div class="tile"><span>Дивидендная оценка · ${esc(p.gridDividendValuation.labels[i])}</span><b>${rub(value,true)}</b></div>`).join("");
+    const dividend=p.gridDividendValuation.values.map((value,i)=>`<div class="tile"><span>Дивидендная оценка · ${esc(p.gridDividendValuation.labels[i])}</span><b>${rub(value,true)}</b>${p.isElectricGrid?pctBadge(isNum(value)&&price>0?value/price-1:null):""}</div>`).join("");
     return `<div class="fc" style="grid-template-columns:minmax(0,1fr)">${cards}</div>${holding}<div class="final">${result}<div class="tile"><span>Текущая цена</span><b>${rub(price,true)}</b></div>${dividend}</div>`;
   }
   if(p.gridValuation){
