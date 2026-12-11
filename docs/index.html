@@ -262,7 +262,7 @@ select.inl{font:inherit;font-weight:700;padding:8px 12px;border-radius:10px;bord
 <body>
 <header><div class="bar">
   <a class="logo" href="#home"><i>IP</i>Инвест Привет<b>+</b></a>
-  <nav id="nav"><a href="#home" data-n="home">Инвест-часы</a><a href="#sectors" data-n="sectors">Отрасли</a></nav>
+  <nav id="nav"><a href="#home" data-n="home">Инвест-часы</a><a href="#sectors" data-n="sectors">Отрасли</a><a href="#macro" data-n="macro">Макроэкономика</a></nav>
   <div class="status" id="status"></div>
 </div></header>
 <main id="app"></main>
@@ -1531,8 +1531,15 @@ function route(){
   regWatermark();
   charts.splice(0).forEach(c=>c.destroy());
   const h=decodeURIComponent(location.hash.replace("#",""))||"home";
-  document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("on", a.dataset.n===(h==="home"?"home":h==="club"?"club":"sectors")));
+  document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("on", a.dataset.n===(h==="macro"?"macro":h==="home"?"home":h==="club"?"club":"sectors")));
   if(h==="home") renderHome();
+  else if(h==="macro"){
+    const frame=document.createElement("iframe");
+    frame.title="Макроэкономика";
+    frame.style.cssText="width:100%;height:90vh;border:0";
+    document.getElementById("app").replaceChildren(frame);
+    frame.src='macro.html';
+  }
   else if(h==="sectors") renderSectors();
   else if(h==="banks") renderBanks("overview");
   else if(h==="banks-reserves") renderBanks("reserves");
