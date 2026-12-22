@@ -24,6 +24,17 @@
 .portScroll tr:first-child th{top:0;z-index:2;background:#edf3ff}
 .portScroll tr:first-child th:first-child{z-index:3}
 @media(max-width:550px){.macroMenu button{flex-basis:100%}.portScroll th:first-child{max-width:107px;white-space:normal;overflow-wrap:anywhere}}
+#transportNav{display:flex;padding:4px;background:#e7edf7;border-radius:14px;gap:3px}
+#transportNav button{flex:1;min-width:0;background:transparent;color:#13294c;border:none;border-radius:11px;padding:12px 3px;font:600 clamp(12px,2vw,16px) system-ui;cursor:pointer}
+#transportNav button[aria-pressed=true]{background:#102342;color:#b6f03a}
+#transport [hidden]{display:none!important}
+#transport select{max-width:100%}
+.cargoBar{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:14px;margin:12px 0;gap:4px}
+.cargoBar i{height:6px;border-radius:6px;background:#215bfa;margin-right:auto;flex-shrink:0}
+.cargoBar b{margin-left:auto}
+.cargoBar:after{content:"";flex-basis:100%;order:1}
+.cargoBar i{order:2}
+@media(max-width:370px){#transportNav button{font-size:11px}}
 </style><script>/*!
  * Chart.js v4.4.1
  * https://www.chartjs.org
@@ -90,7 +101,34 @@
 <tbody id="pmiRows"></tbody></table></div></details>
 <p>Сводный PMI объединяет выпуск в промышленности и деловую активность в услугах с учётом веса секторов. В промышленный PMI также входят заказы, занятость, сроки поставок и запасы.</p>
 <small>Индексы S&amp;P Global за декабрь 2023 — ноябрь 2026 года по ежемесячным сообщениям о результатах опросов. <a href="https://www.pmi.spglobal.com/Public/Home/PressRelease/bfdae496ff1a46d38388fd70f5fee439#page=2">Методика S&amp;P Global</a></small>
-</section></div><div id="transport" hidden>
+</section></div><div id="transport" hidden><div id="transportNav" role="group" aria-label="Транспорт и грузопотоки">
+<button aria-pressed="true" aria-controls="seaPanel">Морские порты</button>
+<button aria-pressed="false" aria-controls="railPanel">Железные дороги</button>
+<button aria-pressed="false" aria-controls="cargoPanel">Структура грузов</button>
+</div>
+<div id="railPanel" hidden>
+<section><h2>Погрузка на сети РЖД</h2>
+<div class="metrics"><div>Ноябрь 2026<strong>90,5 млн т</strong>−3,9% год к году</div><div>Январь–ноябрь 2026<strong>1 010,4 млн т</strong>−1,1% год к году</div></div>
+<p>В ноябре погрузка снизилась на 3,9%, а грузооборот вырос на 2,3%. По оценке РЖД, грузы стали перевозить на большие расстояния.</p>
+<label>Показатель <select id="railMode"><option>За месяц, млн т</option><option>За месяц, % год к году</option><option>С начала года, млн т</option></select></label>
+<div class="plot"><canvas id="railChart"></canvas></div>
+<small>Сравнение по месяцам. Данные округлены. Для динамики используем опубликованные РЖД темпы, где они доступны. Накопленные объёмы рассчитаны суммированием месяцев, с заменой на официальные итоги за полные годы и за 11 месяцев 2025 и 2026 годов.</small>
+<div class="portScroll"><table id="railTable"></table></div>
+<small>Ссылки на сводки РЖД открываются по объёму в таблице. Прочерк означает отсутствие данных.</small>
+</section></div>
+<div id="cargoPanel" hidden>
+<section><h2>Погрузка РЖД по видам грузов</h2>
+<p>Ноябрь 2026 года к ноябрю 2025 года. РЖД раскрыли динамику отдельных грузов. Проценты показывают изменение объёма каждой категории.</p>
+<div id="railBars"></div>
+<a href="https://t.me/telerzd/9079">РЖД · ноябрь 2026 года</a></section>
+<section><h2>Доли грузов в перевалке морских портов</h2>
+<label>С начала года по <select id="cargoDate"></select></label>
+<div id="portBars"></div>
+<small>Доля в перевалке всех морских портов России по массе. Остаток включает категории без отдельной оценки. Железнодорожную погрузку и портовую перевалку нельзя складывать — один груз может пройти оба этапа.</small>
+<p><a id="cargoLink">АСОП · исходные данные</a></p></section>
+<div id="cargoPlot"></div></div>
+<div id="seaPanel">
+
 <section><h2>Морские порты России</h2>
 <div class="metrics">
 <div>Россия · январь–октябрь 2026<strong>747,8 млн т</strong>+2,0% к тем же месяцам 2025 года по данным АСОП</div>
@@ -116,7 +154,7 @@
 <div class="portScroll"><table id="portHeat"></table></div>
 <p><small>За месяц берём разницу между двумя итогами с начала года. В январе используем опубликованный объём. Из-за округления и пересмотров оценки могут отличаться от статистики операторов. Тире означает, что для расчёта недостаточно сопоставимых данных. В 2026 году отдельные порты показаны по апрель.</small></p>
 <a href="https://morport.com/rus/news/zasedaniya-soveta-direktorov-i-obshchego-sobraniya-associacii-morskih-torgovyh-portov">АСОП · итоги десяти месяцев 2026 года</a>
-</section></div></main><script>
+</section></div></div></main><script>
 const observations=[["2024-01-09",2,0.26,null],["2024-01-15",3,0.13,null],["2024-01-22",4,0.07,null],["2024-01-29",5,0.16,null],["2024-02-05",6,0.16,null],["2024-02-12",7,0.21,null],["2024-02-19",8,0.11,null],["2024-02-26",9,0.13,null],["2024-03-04",10,0.09,"https://rosstat.gov.ru/storage/mediabank/34_06-03-2024.pdf#page=1"],["2024-03-11",11,0.0,null],["2024-03-18",12,0.06,null],["2024-03-25",13,0.11,null],["2024-04-01",14,0.1,null],["2024-04-08",15,0.16,null],["2024-04-15",16,0.12,null],["2024-04-22",17,0.08,null],["2024-05-02",18,0.06,null],["2024-05-06",19,0.09,null],["2024-05-13",20,0.17,null],["2024-05-20",21,0.11,null],["2024-05-27",22,0.1,null],["2024-06-03",23,0.17,null],["2024-06-10",24,0.12,null],["2024-06-17",25,0.17,null],["2024-06-24",26,0.22,null],["2024-07-01",27,0.66,null],["2024-07-08",28,0.27,null],["2024-07-15",29,0.11,null],["2024-07-22",30,0.11,null],["2024-07-29",31,0.08,null],["2024-08-05",32,0.0,null],["2024-08-12",33,0.05,null],["2024-08-19",34,0.04,null],["2024-08-26",35,0.03,null],["2024-09-02",36,-0.02,null],["2024-09-09",37,0.09,null],["2024-09-16",38,0.1,null],["2024-09-23",39,0.06,null],["2024-09-30",40,0.19,"https://rosstat.gov.ru/storage/mediabank/155_02-10-2024.pdf#page=1"],["2024-10-07",41,0.14,null],["2024-10-14",42,0.12,null],["2024-10-21",43,0.2,"https://rosstat.gov.ru/storage/mediabank/166_23-10-2024.pdf#page=1"],["2024-10-28",44,0.27,null],["2024-11-05",45,0.19,null],["2024-11-11",46,0.3,null],["2024-11-18",47,0.37,null],["2024-11-25",48,0.36,null],["2024-12-02",49,0.5,null],["2024-12-09",50,0.48,"https://rosstat.gov.ru/storage/mediabank/192_11-12-2024.pdf#page=1"],["2024-12-16",51,0.35,null],["2024-12-23",52,0.33,"https://rosstat.gov.ru/storage/mediabank/203_25-12-2024.pdf#page=1"],["2025-01-13",3,0.67,"https://www.rosstat.gov.ru/storage/mediabank/2_15-01-2025.html"],["2025-01-20",4,0.25,"https://www.rosstat.gov.ru/storage/mediabank/4_22-01-2025.html"],["2025-01-27",5,0.22,"https://www.rosstat.gov.ru/storage/mediabank/8_29-01-2025.html"],["2025-02-03",6,0.16,"https://www.rosstat.gov.ru/storage/mediabank/14_05-02-2025.html"],["2025-02-10",7,0.23,"https://rosstat.gov.ru/storage/mediabank/17_12-02-2025.html"],["2025-02-17",8,0.17,"https://www.rosstat.gov.ru/storage/mediabank/21_19-02-2025.html"],["2025-02-24",9,0.23,"https://www.rosstat.gov.ru/storage/mediabank/26_26-02-2025.html"],["2025-03-03",10,0.15,"https://rosstat.gov.ru/storage/mediabank/31_05-03-2025.html"],["2025-03-10",11,0.11,"https://rosstat.gov.ru/storage/mediabank/35_12-03-2025.pdf#page=1"],["2025-03-17",12,0.06,"https://rosstat.gov.ru/storage/mediabank/39_19-03-2025.html"],["2025-03-24",13,0.12,"https://rosstat.gov.ru/storage/mediabank/45_26-03-2025.html"],["2025-03-31",14,0.2,"https://rosstat.gov.ru/storage/mediabank/48_02-04-2025.html"],["2025-04-07",15,0.16,"https://rosstat.gov.ru/storage/mediabank/51_09-04-2025.html"],["2025-04-14",16,0.11,"https://www.rosstat.gov.ru/storage/mediabank/55_16-04-2025.html"],["2025-04-21",17,0.09,"https://www.rosstat.gov.ru/storage/mediabank/61_23-04-2025.html"],["2025-04-28",18,0.11,"https://rosstat.gov.ru/storage/mediabank/64_30-04-2025.html"],["2025-05-05",19,0.03,"https://www.rosstat.gov.ru/storage/mediabank/66_07-05-2025.html"],["2025-05-12",20,0.06,"https://rosstat.gov.ru/storage/mediabank/68_14-05-2025.html"],["2025-05-19",21,0.07,"https://rosstat.gov.ru/storage/mediabank/71_21-05-2025.html"],["2025-05-26",22,0.06,"https://rosstat.gov.ru/storage/mediabank/76_28-05-2025.html"],["2025-06-02",23,0.05,"https://rosstat.gov.ru/storage/mediabank/82_04-06-2025.html"],["2025-06-09",24,0.03,"https://rosstat.gov.ru/storage/mediabank/86_11-06-2025.html"],["2025-06-16",25,0.04,"https://www.rosstat.gov.ru/storage/mediabank/90_18-06-2025.html"],["2025-06-23",26,0.04,"https://rosstat.gov.ru/storage/mediabank/95_25-06-2025.html"],["2025-06-30",27,0.07,"https://rosstat.gov.ru/storage/mediabank/101_02-07-2025.html"],["2025-07-07",28,0.79,"https://rosstat.gov.ru/storage/mediabank/103_09-07-2025.html"],["2025-07-14",29,0.02,"https://rosstat.gov.ru/storage/mediabank/107_16-07-2025.pdf#page=1"],["2025-07-21",30,-0.05,"https://rosstat.gov.ru/storage/mediabank/113_23-07-2025.html"],["2025-07-28",31,-0.05,"https://rosstat.gov.ru/storage/mediabank/116_30-07-2025.pdf#page=1"],["2025-08-04",32,-0.13,"https://rosstat.gov.ru/storage/mediabank/118_06-08-2025.pdf#page=1"],["2025-08-11",33,-0.08,"https://rosstat.gov.ru/storage/mediabank/121_13-08-2025.html"],["2025-08-18",34,-0.04,"https://www.rosstat.gov.ru/storage/mediabank/125_20-08-2025.html"],["2025-08-25",35,0.02,"https://www.rosstat.gov.ru/storage/mediabank/131_27-08-2025.html"],["2025-09-01",36,-0.08,"https://rosstat.gov.ru/storage/mediabank/134_03-09-2025.pdf#page=1"],["2025-09-08",37,0.1,"https://www.rosstat.gov.ru/storage/mediabank/138_10-09-2025.html"],["2025-09-15",38,0.04,"https://rosstat.gov.ru/storage/mediabank/143_17-09-2025.pdf#page=1"],["2025-09-22",39,0.08,"https://rosstat.gov.ru/storage/mediabank/149_24-09-2025.pdf#page=1"],["2025-09-29",40,0.13,"https://rosstat.gov.ru/storage/mediabank/153_01-10-2025.html"],["2025-10-06",41,0.23,"https://rosstat.gov.ru/storage/mediabank/155_08-10-2025.pdf#page=1"],["2025-10-13",42,0.21,"https://www.rosstat.gov.ru/storage/mediabank/158_15-10-2025.html"],["2025-10-20",43,0.22,"https://rosstat.gov.ru/storage/mediabank/163_22-10-2025.pdf#page=1"],["2025-10-27",44,0.16,"https://rosstat.gov.ru/storage/mediabank/168_29-10-2025.pdf#page=1"],["2025-11-05",45,0.11,"https://www.rosstat.gov.ru/storage/mediabank/170_07-11-2025.html"],["2025-11-10",46,0.09,"https://www.rosstat.gov.ru/storage/mediabank/172_12-11-2025.html"],["2025-11-17",47,0.11,"https://www.rosstat.gov.ru/storage/mediabank/176_19-11-2025.html"],["2025-11-24",48,0.14,"https://rosstat.gov.ru/storage/mediabank/182_26-11-2025.html"],["2025-12-01",49,0.04,"https://www.rosstat.gov.ru/storage/mediabank/186_03-12-2025.html"],["2025-12-08",50,0.05,"https://rosstat.gov.ru/storage/mediabank/190_10-12-2025.pdf#page=1"],["2025-12-15",51,0.05,"https://rosstat.gov.ru/storage/mediabank/195_17-12-2025.pdf#page=1"],["2025-12-22",52,0.2,"https://www.rosstat.gov.ru/storage/mediabank/201_24-12-2025.html"],["2026-01-12",3,1.26,"https://rosstat.gov.ru/storage/mediabank/1_14-01-2026.html"],["2026-01-19",4,0.45,"https://rosstat.gov.ru/storage/mediabank/4_21-01-2026.html"],["2026-01-26",5,0.19,"https://rosstat.gov.ru/storage/mediabank/7_28-01-2026.html"],["2026-02-02",6,0.2,"https://rosstat.gov.ru/storage/mediabank/11_04-02-2026.html"],["2026-02-09",7,0.13,"https://rosstat.gov.ru/storage/mediabank/17_11-02-2026.html"],["2026-02-16",8,0.12,"https://rosstat.gov.ru/storage/mediabank/21_18-02-2026.html"],["2026-02-24",9,0.19,"https://rosstat.gov.ru/storage/mediabank/26_27-02-2026.html"],["2026-03-02",10,0.08,"https://rosstat.gov.ru/storage/mediabank/30_04-03-2026.html"],["2026-03-10",11,0.11,"https://rosstat.gov.ru/storage/mediabank/35_13-03-2026.html"],["2026-03-16",12,0.08,"https://rosstat.gov.ru/storage/mediabank/38_18-03-2026.html"],["2026-03-23",13,0.19,"https://rosstat.gov.ru/storage/mediabank/44_25-03-2026.html"],["2026-03-30",14,0.17,"https://www.rosstat.gov.ru/storage/mediabank/48_01-04-2026.html"],["2026-04-06",15,0.19,"https://rosstat.gov.ru/storage/mediabank/50_08-04-2026.html"],["2026-04-13",16,0.0,"https://rosstat.gov.ru/storage/mediabank/54_15-04-2026.html"],["2026-04-20",17,0.01,"https://rosstat.gov.ru/storage/mediabank/59_22-04-2026.html"],["2026-04-27",18,0.05,"https://rosstat.gov.ru/storage/mediabank/64_29-04-2026.pdf#page=1"],["2026-05-04",19,-0.02,"https://rosstat.gov.ru/storage/mediabank/66_06-05-2026.html"],["2026-05-12",20,0.07,"https://www.rosstat.gov.ru/storage/mediabank/69_15-05-2026.html"],["2026-05-18",21,-0.02,"https://rosstat.gov.ru/storage/mediabank/72_20-05-2026.html"],["2026-05-25",22,0.07,"https://www.rosstat.gov.ru/storage/mediabank/77_27-05-2026.html"],["2026-06-01",23,0.15,"https://www.rosstat.gov.ru/storage/mediabank/82_03-06-2026.html"],["2026-06-08",24,0.2,"https://rosstat.gov.ru/storage/mediabank/86_10-06-2026.html"],["2026-06-15",25,0.15,"https://rosstat.gov.ru/storage/mediabank/90_17-06-2026.html"],["2026-06-22",26,0.25,"https://rosstat.gov.ru/storage/mediabank/96_24-06-2026.html"],["2026-06-29",27,0.22,"https://rosstat.gov.ru/storage/mediabank/101_01-07-2026.html"],["2026-07-06",28,0.31,"https://rosstat.gov.ru/storage/mediabank/103_08-07-2026.html"],["2026-07-13",29,0.17,"https://rosstat.gov.ru/storage/mediabank/106_15-07-2026.html"],["2026-07-20",30,0.17,"https://rosstat.gov.ru/storage/mediabank/111_22-07-2026.html"],["2026-07-27",31,0.04,"https://rosstat.gov.ru/storage/mediabank/116_29-07-2026.html"],["2026-08-03",32,-0.02,"https://rosstat.gov.ru/storage/mediabank/118_05-08-2026.html"],["2026-08-10",33,-0.06,"https://rosstat.gov.ru/storage/mediabank/121_12-08-2026.html"],["2026-08-17",34,-0.02,"https://rosstat.gov.ru/storage/mediabank/124_19-08-2026.html"],["2026-08-24",35,0.01,"https://rosstat.gov.ru/storage/mediabank/129_26-08-2026.html"],["2026-08-31",36,-0.01,"https://rosstat.gov.ru/storage/mediabank/134_02-09-2026.html"],["2026-09-07",37,0.05,"https://www.rosstat.gov.ru/storage/mediabank/137_09-09-2026.html"],["2026-09-14",38,0.02,"https://rosstat.gov.ru/storage/mediabank/142_16-09-2026.html"],["2026-09-21",39,0.06,"https://rosstat.gov.ru/storage/mediabank/148_23-09-2026.html"],["2026-09-28",40,0.12,"https://rosstat.gov.ru/storage/mediabank/152_30-09-2026.html"],["2026-10-05",41,0.96,"https://rosstat.gov.ru/storage/mediabank/155_07-10-2026.html"],["2026-10-12",42,0.11,"https://rosstat.gov.ru/storage/mediabank/158_14-10-2026.html"],["2026-10-19",43,0.05,"https://rosstat.gov.ru/storage/mediabank/162_21-10-2026.html"],["2026-10-26",44,0.08,"https://rosstat.gov.ru/storage/mediabank/168_28-10-2026.html"],["2026-11-02",45,-0.04,"https://t.me/rosstat_official/4066"],["2026-11-09",46,0.12,"https://t.me/rosstat_official/4077"],["2026-11-16",47,0.19,"https://t.me/rosstat_official/4085"],["2026-11-23",48,0.3,"https://t.me/rosstat_official/4101"],["2026-11-30",49,0.19,"https://t.me/rosstat_official/4135"],["2026-12-07",50,0.31,"https://t.me/rosstat_official/4147"],["2026-12-14",51,0.25,"https://max.ru/rosstatistika/AaJ_lezxbkc"]];
 const years=['2026','2025','2024'];
 const colors=['#1F5CFF','#B6F03A','#0F2042'];
@@ -281,6 +319,85 @@ function initPorts(){
   mode.onchange=range.onchange=draw;
   pick();
   heat();
+  const rail={"2024": [[94.8, -4.3, 4362], [95.9, -1.4, 4499], [105.3, -3.5, 4610], [101.7, -3.6, 4758], [104.4, -2.1, 4909], [98.3, -3, 5089], [97.4, -5.6, 5249], [97.5, -6, 5409], [94.5, -6.3, 5521], [96.9, -6.2, 5627], [95.6, -5.8, 5744], [99.3, -1.4, 5944, 1181.4]], "2025": [[93.1, -1.8, 6035], [87, -9.3, 6156], [97.7, -7.2, 6256], [92.9, -8.6, 6374], [94.6, -9.4, 6553], [89.3, -9.2, 6703], [92.1, -5.4, 6838], [92.2, -5.4, 6965], [91.4, -3.3, 7100], [96.9, 0.1, 7224], [94.2, -1.5, 7334, 1021.3], [94.5, -4.8, 7492, 1116]], "2026": [[89.3, -4, 7582], [84.2, -3.2, 7686], [95.6, -2.1, 7820], [94.7, 1.9, 7995], [95, 0.5, 8132], [90.2, 1, 8290], [92.2, 0.1, 8444], [93, 0.9, 8568], [90.3, -1.2, 8760], [95.6, -1.4, 8939], [90.5, -3.9, 9079, 1010.4], null]};
+  const labelsRail='Янв Фев Мар Апр Май Июн Июл Авг Сен Окт Ноя Дек'.split(' ');
+  function railDraw(){
+    const mode=el('railMode').selectedIndex;
+    const table=el('railTable');
+    table.replaceChildren();
+    const head=table.insertRow();
+    cell(head,'Месяц',true);
+    const rows=labelsRail.map(m=>{const row=table.insertRow();cell(row,m,true);return row});
+    const lines=Object.entries(rail).map(([y,data],k)=>{
+      cell(head,y,true);
+      let total=0;
+      const vals=data.map((point,i)=>{
+        total=point&&total!=null?total+point[0]:null;
+        const value=mode===2?(point?.[3]??total):point?.[mode];
+        const node=cell(rows[i],number(value));
+        if(value!=null){
+          const a=document.createElement('a');
+          a.href='https://t.me/telerzd/'+point[2];
+          a.textContent=number(value);
+          node.replaceChildren(a);
+        }
+        return value??null;
+      });
+      return series(y,vals,['#71839f','#008467','#1f5cff'][k]);
+    });
+    Chart.getChart(el('railChart'))?.destroy();
+    plot('railChart',labelsRail,lines,mode===1?'%':'млн т');
+  }
+  el('railMode').onchange=railDraw;
+  function bar(box,label,value,width){
+    const row=document.createElement('div');
+    row.className='cargoBar';
+    row.textContent=label;
+    const b=document.createElement('b');
+    b.textContent=value;
+    const line=document.createElement('i');
+    line.style.width=width+'%';
+    row.append(b,line);
+    box.append(row);
+  }
+  for(const [name,v] of [['Зерно',9.5],['Цветная руда',7.3],['Цемент',6.6],['Чёрные металлы',4.1],['Химикаты',0.4],['Промышленное сырьё',0.3]])bar(el('railBars'),name,'+'+number(v)+'%',v*10);
+  const date=el('cargoDate');
+  months.slice(0,76).reverse().forEach(m=>date.add(new Option(labelsRail[+m.slice(5)-1]+' '+m.slice(0,4),m)));
+  date.onchange=()=>{
+    const [slug,row]=reports[date.value];
+    const box=el('portBars');
+    box.replaceChildren();
+    const parts=row.slice(19,27).map((v,i)=>[names[19+i],v]).filter(p=>p[1]!=null);
+    parts.push(['Остальные грузы',row[12]-parts.reduce((sum,p)=>sum+p[1],0)]);
+    for(const [label,v] of parts.sort((a,b)=>b[1]-a[1])){
+      const share=v/row[12]*100;
+      bar(box,label,number(v)+' млн т · '+number(share)+'%',share);
+    }
+    el('cargoLink').href='https://morport.com/rus/news/'+slug;
+  };
+  date.onchange();
+  const nav=el('transportNav');
+  const chartSection=group.closest('section');
+  const place=document.createElement('div');
+  chartSection.before(place);
+  let seaIndex=0;
+  for(const btn of nav.children)btn.onclick=()=>{
+    for(const item of nav.children){
+      item.setAttribute('aria-pressed',String(item===btn));
+      el(item.getAttribute('aria-controls')).hidden=item!==btn;
+    }
+    if(!el('railPanel').hidden){railDraw();return}
+    const cargo=!el('cargoPanel').hidden;
+    if(group.selectedIndex!==2)seaIndex=group.selectedIndex;
+    const next=cargo?2:seaIndex;
+    (cargo?el('cargoPlot'):place).append(chartSection);
+    group.parentElement.hidden=cargo;
+    if(group.selectedIndex!==next){group.selectedIndex=next;pick()}
+    else draw();
+  };
+  group.options[2].hidden=true;
+  group.options[2].disabled=true;
+
 }
 
 const menuButtons = document.querySelectorAll('.macroMenu button');
