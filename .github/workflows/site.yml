@@ -26,6 +26,12 @@ jobs:
         env:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
         run: python site/build_data.py --out docs/data --rsbu-local data
+      - name: Обновить дивиденды
+        id: dividends
+        continue-on-error: true
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: python site/dividends.py
       - name: Опубликовать, если данные изменились
         run: |
           git config user.name "ip-site bot"
@@ -35,3 +41,6 @@ jobs:
           git commit -qm "Сайт: обновление данных $(date -u +'%F %H:%M') UTC"
           git pull -q --rebase origin main
           git push
+      - name: Сообщить об ошибке обновления дивидендов
+        if: steps.dividends.outcome == 'failure'
+        run: exit 1

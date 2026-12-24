@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Прогноз дивидендов 2026 — Invest Privet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+:root {
+  --font-anthropic-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-anthropic-serif: 'Inter', system-ui, sans-serif;
+  --cds-font-size-caption: 13px; --cds-font-size-body: 15px; --cds-font-size-heading: 18px; --cds-font-size-title: 28px;
+  --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 16px; --cds-gap-lg: 24px;
+  --cds-pad-xs: 4px; --cds-pad-sm: 8px; --cds-pad-md: 12px; --cds-pad-lg: 20px;
+  --cds-dur-slow: .3s;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #EEF2F7; padding: 16px; }
+#dash-root .dv-blegend { display: none; flex-wrap: wrap; gap: 6px 14px; font-size: var(--cds-font-size-caption); color: var(--ip-muted); margin: 0 0 var(--cds-gap-sm); padding: 8px 10px; background: var(--ip-canvas); border-radius: 10px; }
+#dash-root .dv-blegend span { display: inline-flex; align-items: center; gap: 6px; }
+#dash-root .dv-blegend b { font-weight: 700; font-variant-numeric: tabular-nums; }
+#dash-root .dv-bl { width: 16px; border-top: 2px dashed; display: inline-block; }
+#dash-root .dv-tbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: var(--cds-gap-sm); }
+#dash-root .dv-tbar .dv-search { margin-bottom: 0; }
+#dash-root .dv-all { font: inherit; font-size: var(--cds-font-size-caption); font-weight: 600; color: var(--ip-blue); background: #EEF3FF; border: 0; border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+#dash-root .dv-row { cursor: pointer; }
+#dash-root .dv-row:focus-visible { outline: 2px solid var(--ip-blue); outline-offset: -2px; }
+#dash-root .dv-ar { display: inline-block; width: 14px; color: var(--ip-blue); font-size: 11px; transition: transform .15s; }
+#dash-root .dv-row.open .dv-ar { transform: rotate(90deg); }
+#dash-root .dv-row.open td { border-bottom-color: transparent; background: var(--ip-canvas); }
+#dash-root .dv-row .dv-tk { margin-left: 14px; }
+#dash-root .dv-det td { padding: 0 10px 12px; background: var(--ip-canvas); white-space: normal; }
+#dash-root .dv-pol { position: sticky; left: 10px; box-sizing: border-box; background: #fff; border: 1px solid var(--ip-line); border-left: 4px solid var(--ip-blue); border-radius: 10px; padding: 10px 14px; max-width: 760px; }
+#dash-root .dv-pol-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 4px; }
+#dash-root .dv-pol-h b { font-weight: 700; color: var(--ip-navy); }
+#dash-root .dv-pill { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 8px; }
+#dash-root .dv-pill.ok { background: #E7F6EC; color: #15803D; }
+#dash-root .dv-pill.no { background: #FFF7ED; color: var(--ip-warn); }
+#dash-root .dv-sec { font-size: 11px; color: var(--ip-muted); background: #EEF2F7; border-radius: 999px; padding: 2px 8px; }
+#dash-root .dv-pol p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ip-navy); white-space: normal; }
+</style>
+</head>
+<body>
+<div id="dash-root">
+<script>
+(function(){
+  let RAW = null;
+  const calcs = {}, fns = [];
+  const res = (id) => {
+    if (!RAW) return {status:"loading",data:[]};
+    if (RAW[id]) return { status: 'ok', data: RAW[id], columns: Object.keys(RAW[id][0] || {}), meta: [] };
+    if (calcs[id]) { const c = calcs[id]; return { status: 'ok', data: c.fn(...c.inputs.map(i => res(i).data)), meta: [] }; }
+    return { status: 'missing', data: [] };
+  };
+  window.dash = {
+    data: res,
+    calc: (id, def) => { calcs[id] = def; },
+    loader: () => {},
+    onData: (fn) => { fns.push(fn); if (RAW) fn(); },
+    colors: ['#1F5CFF', '#B6F03A'],
+    refresh: () => {}, params: () => ({}), setParams: () => {}, resetParams: () => {}, setLink: () => {}
+  };
+  async function update(){
+    const stamp=document.querySelector('.dv-date');
+    try {
+      const url='https://raw.githubusercontent.com/erikjane/ip-banks/main/docs/data/dividends.json?v='+Math.floor(Date.now()/300000);
+      const response=await fetch(url,{cache:'no-store'});
+      if (!response.ok) throw Error(response.status);
+      const data=await response.json();
+      if (!data.divs?.length || data.bench?.length!==4) throw Error('Нет данных');
+      if (RAW?.checked!==data.checked) {
+        RAW=data;
+        const [bond,rate,index,hist]=data.bench.map(b=>Number(b.value));
+        const fmt=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2});
+        const fields={bond:fmt(bond)+'%',rate:fmt(rate)+'%',index:fmt(index)+'%',hist:fmt(hist)+'%',
+          gap:fmt(index-bond)+' п.п.',required:fmt(rate+1)+'–'+fmt(rate+3)+'%'};
+        document.querySelectorAll('[data-ref]').forEach(el=>el.textContent=fields[el.dataset.ref]);
+        fns.forEach(fn=>fn());
+      }
+      stamp.textContent='Данные проверены '+RAW.checked;
+    } catch (err) {
+      stamp.textContent=RAW?'Не удалось обновить. Последняя проверка '+RAW.checked:'Не удалось загрузить данные. Обновите страницу.';
+    }
+  }
+  window.addEventListener('DOMContentLoaded',update);
+  setInterval(()=>{ if(!document.hidden) update(); },300000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) update(); });
+  let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => RAW && fns.forEach(f => f()), 120); });
+})();
+</script>
+<style>
+#dash-root { --dash-gutter: 0; }
+#dash-root .dv { --ip-blue:#1F5CFF; --ip-lime:#B6F03A; --ip-navy:#0F2042; --ip-canvas:#F8FAFC; --ip-surface:#FFFFFF; --ip-muted:#5B6B86; --ip-line:#E3E8F0; --ip-warn:#D97706;
+  max-width: 1200px; margin-inline: auto; font-family: var(--font-anthropic-sans); color: var(--ip-navy); background: var(--ip-canvas);
+  display: flex; flex-direction: column; gap: var(--cds-gap-lg); padding: clamp(16px, 3vw, 32px); border-radius: 16px; }
+#dash-root .dv-head h1 { font-family: var(--font-anthropic-sans); font-weight: 700; font-size: var(--cds-font-size-title); margin: 0 0 var(--cds-gap-xs); line-height: 1.2; color: var(--ip-navy); letter-spacing: -0.01em; }
+#dash-root .dv-take { margin: 0; color: var(--ip-muted); font-size: var(--cds-font-size-body); line-height: 1.5; }
+#dash-root .dv-take b, #dash-root .dv-take span[data-source] { color: var(--ip-navy); font-weight: 700; }
+#dash-root .dv-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); align-items: center; }
+#dash-root .dv-seg { display: inline-flex; gap: 4px; background: var(--ip-surface); border: 1px solid var(--ip-line); border-radius: 999px; padding: 3px; }
+#dash-root .dv-seg button { font: inherit; font-size: var(--cds-font-size-caption); padding: 6px 14px; background: transparent; color: var(--ip-navy); border: 0; border-radius: 999px; cursor: pointer; }
+#dash-root .dv-seg button[aria-pressed="true"] { background: var(--ip-blue); color: #fff; font-weight: 600; }
+#dash-root .dv-check { font-size: var(--cds-font-size-caption); color: var(--ip-muted); display: inline-flex; gap: var(--cds-gap-xs); align-items: center; cursor: pointer; }
+#dash-root .dv-check input { accent-color: var(--ip-blue); }
+#dash-root .dv-bench { border-top: 1px solid var(--ip-line); border-bottom: 1px solid var(--ip-line); padding: var(--cds-pad-md) 0; }
+#dash-root .dv-bench-h { font-size: var(--cds-font-size-caption); color: var(--ip-muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: var(--cds-gap-sm); }
+#dash-root .dv-bt, #dash-root .dv-bt tbody { display: block; }
+#dash-root .dv-bt thead { display: none; }
+#dash-root .dv-bt tbody { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--cds-gap-md); }
+#dash-root .dv-bt tr { display: flex; flex-direction: column; gap: 2px; padding-left: var(--cds-pad-md); border-left: 3px solid var(--ip-blue); }
+#dash-root .dv-bt tr:nth-child(n+3) { border-left-color: var(--ip-lime); }
+#dash-root .dv-bt td { display: block; padding: 0; border: 0; }
+#dash-root .dv-bt td.num { font-weight: 700; font-size: var(--cds-font-size-title); color: var(--ip-navy); font-variant-numeric: tabular-nums; line-height: 1.15; }
+#dash-root .dv-bt td.lab { font-size: var(--cds-font-size-caption); color: var(--ip-muted); line-height: 1.35; }
+#dash-root .dv-card { background: var(--ip-surface); border: 1px solid var(--ip-line); border-radius: 14px; padding: var(--cds-pad-lg); position: relative; }
+#dash-root .dv-card h2 { font-size: var(--cds-font-size-heading); font-weight: 700; margin: 0; color: var(--ip-navy); }
+#dash-root .dv-note { font-size: var(--cds-font-size-caption); color: var(--ip-muted); margin: var(--cds-gap-xs) 0 var(--cds-gap-md); }
+#dash-root .dv-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--ip-muted); margin-bottom: var(--cds-gap-sm); }
+#dash-root .dv-legend span { display: inline-flex; align-items: center; gap: 6px; }
+#dash-root .dv-sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+#dash-root .dv-swl { width: 14px; border-top: 2px dashed var(--ip-navy); display: inline-block; }
+#dash-root .dv-chart { min-height: 300px; position: relative; }
+#dash-root .dv-tip { position: absolute; pointer-events: none; background: #fff; color: var(--ip-navy); border: 1px solid var(--ip-line); border-radius: 10px; box-shadow: 0 8px 24px rgba(15,32,66,.12); padding: 8px 10px; font-size: var(--cds-font-size-caption); display: none; z-index: 5; min-width: 180px; font-variant-numeric: tabular-nums; }
+#dash-root .dv-tip .t { color: var(--ip-muted); margin-bottom: 4px; }
+#dash-root .dv-tip .r { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+#dash-root .dv-tip .r span:first-child { display: inline-flex; gap: 6px; align-items: center; }
+#dash-root .dv-tip .risk { color: var(--ip-warn); margin-top: 4px; }
+#dash-root .dv-search { font: inherit; font-size: var(--cds-font-size-caption); padding: 7px 12px; border: 1px solid var(--ip-line); border-radius: 999px; background: var(--ip-canvas); color: var(--ip-navy); width: min(100%, 16rem); margin-bottom: var(--cds-gap-sm); }
+#dash-root .dv-search:focus { outline: 2px solid var(--ip-blue); outline-offset: 1px; }
+#dash-root .dv-tablebox { max-height: 560px; overflow: auto; }
+#dash-root table.dv-t { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; color: var(--ip-navy); }
+#dash-root .dv-t th { position: sticky; top: 0; background: var(--ip-surface); text-align: left; font-weight: 600; color: var(--ip-muted); border-bottom: 1px solid var(--ip-line); padding: 0; z-index: 1; }
+#dash-root .dv-t th button { font: inherit; color: inherit; background: none; border: 0; padding: 8px 10px; cursor: pointer; width: 100%; text-align: inherit; }
+#dash-root .dv-t th[aria-sort=ascending] button, #dash-root .dv-t th[aria-sort=descending] button { color: var(--ip-blue); }
+#dash-root .dv-t th.num, #dash-root .dv-t td.num { text-align: right; }
+#dash-root .dv-t td { padding: 7px 10px; border-bottom: 1px solid var(--ip-line); white-space: nowrap; }
+#dash-root .dv-t tbody tr:hover td { background: var(--ip-canvas); }
+#dash-root .dv-tot { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+#dash-root .dv-tot b { font-weight: 700; color: var(--ip-navy); }
+#dash-root .dv-bar { width: 90px; height: 8px; border-radius: 4px; background: #EEF2F7; display: flex; overflow: hidden; flex: none; }
+#dash-root .dv-badge { color: var(--ip-warn); font-weight: 700; }
+#dash-root .dv-foot { font-size: var(--cds-font-size-caption); color: var(--ip-muted); margin: 0; }
+#dash-root .dv-fail { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 200px; color: var(--ip-muted); font-size: var(--cds-font-size-caption); }
+#dash-root .dv-fail i { width: .375rem; height: .375rem; border-radius: 50%; background: #DC2626; display: inline-block; }
+#dash-root [data-dash-source-state=empty] { color: transparent; }
+#dash-root [data-dash-source-state=refreshing] { opacity: .5; transition: opacity var(--cds-dur-slow); }
+@media (max-width: 640px) { #dash-root .dv-t .hide-n { display: none; } #dash-root .dv-bar { width: 50px; } }
+#dash-root .dv-art { background: var(--ip-surface); border: 1px solid var(--ip-line); border-radius: 14px; padding: clamp(20px, 4vw, 40px); color: var(--ip-navy); }
+#dash-root .dv-art-in { max-width: 760px; margin-inline: auto; font-size: var(--cds-font-size-body); line-height: 1.65; }
+#dash-root .dv-tag { display: inline-block; font-size: var(--cds-font-size-caption); color: var(--ip-blue); font-weight: 600; margin-bottom: var(--cds-gap-sm); }
+#dash-root .dv-art h2 { font-size: 24px; line-height: 1.25; font-weight: 700; margin: 0 0 var(--cds-gap-md); color: var(--ip-navy); letter-spacing: -0.01em; }
+#dash-root .dv-art h3 { font-size: var(--cds-font-size-heading); font-weight: 700; margin: 28px 0 10px; color: var(--ip-navy); }
+#dash-root .dv-art p { margin: 0 0 14px; }
+#dash-root .dv-art .lead { font-size: 17px; color: var(--ip-navy); }
+#dash-root .dv-art ol { margin: 0 0 14px; padding-left: 0; list-style: none; counter-reset: f; display: grid; gap: 10px; }
+#dash-root .dv-art ol li { counter-increment: f; position: relative; padding-left: 40px; }
+#dash-root .dv-art ol li::before { content: counter(f); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; border-radius: 50%; background: var(--ip-blue); color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+#dash-root .dv-art ol li b, #dash-root .dv-facts b { font-weight: 700; }
+#dash-root .dv-facts { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 12px; }
+#dash-root .dv-facts li { display: grid; grid-template-columns: 84px 1fr; gap: 14px; align-items: baseline; padding-bottom: 12px; border-bottom: 1px solid var(--ip-line); }
+#dash-root .dv-facts li:last-child { border-bottom: 0; }
+#dash-root .dv-facts .v { font-size: 22px; font-weight: 700; color: var(--ip-blue); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#dash-root .dv-facts .v.na { font-size: 15px; color: var(--ip-muted); }
+#dash-root .dv-call { border-radius: 12px; padding: 16px 18px; margin: 18px 0; }
+#dash-root .dv-call p:last-child { margin-bottom: 0; }
+#dash-root .dv-call.key { background: var(--ip-navy); color: #fff; }
+#dash-root .dv-call.key .big { font-size: 28px; font-weight: 700; color: var(--ip-lime); display: block; line-height: 1.1; margin-bottom: 6px; }
+#dash-root .dv-call.warn { background: #FFF7ED; border-left: 4px solid var(--ip-warn); }
+#dash-root .dv-call.info { background: #EEF3FF; border-left: 4px solid var(--ip-blue); }
+#dash-root .dv-call-h { font-weight: 700; margin-bottom: 6px; display: block; }
+#dash-root .dv-disc { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--ip-line); font-size: var(--cds-font-size-caption); color: var(--ip-muted); }
+#dash-root .dv-disc strong { color: var(--ip-navy); letter-spacing: .03em; display: block; margin-bottom: 4px; }
+@media (max-width: 520px) { #dash-root .dv-facts li { grid-template-columns: 1fr; gap: 2px; } }
+#dash-root .dv-date { display: inline-block; margin: 6px 0 0; font-size: var(--cds-font-size-caption); font-weight: 600; color: var(--ip-navy); background: #EEF3FF; border-radius: 999px; padding: 3px 10px; }
+#dash-root .dv-tk { display: block; font-size: 11px; color: var(--ip-muted); }
+#dash-root .dv-yes { color: var(--ip-blue); font-weight: 600; }
+#dash-root .dv-t td.strong { font-weight: 700; }
+#dash-root .dv-t td { vertical-align: top; }
+#dash-root .dv-split { font-size: 11px; color: var(--ip-muted); margin-top: 3px; white-space: nowrap; }
+#dash-root .dv-split .p { color: var(--ip-blue); font-weight: 600; }
+#dash-root .dv-split .r { color: #5E8A00; font-weight: 600; }
+#dash-root .dv-tablebox { max-height: 640px; }
+</style>
+
+<div class="dv">
+  <header class="dv-head" id="top">
+    <h1>Прогноз дивидендов по итогам 2026 г.</h1>
+    <p class="dv-take" id="takeaway">
+      <span class="dash-skeleton" data-source="summary" data-field="above_ofz" data-where="group=Индекс Мосбиржи" id="tk-ofz">—</span> из
+      <span class="dash-skeleton" data-source="summary" data-field="n" data-where="group=Индекс Мосбиржи" id="tk-n">—</span> компаний
+      <span id="tk-grp">из индекса Мосбиржи</span> дают прогнозную годовую доходность выше 5-летних ОФЗ.
+    </p>
+  </header>
+
+  <div class="dv-controls">
+    <div class="dv-seg" role="group" aria-label="Группа компаний">
+      <button type="button" data-g="Индекс Мосбиржи" aria-pressed="true">Индекс Мосбиржи</button>
+      <button type="button" data-g="Вне индекса" aria-pressed="false">Вне индекса</button>
+      <button type="button" data-g="Все" aria-pressed="false">Все</button>
+    </div>
+    <label class="dv-check"><input type="checkbox" id="hide-risk"> Скрыть компании с высоким риском (*)</label>
+  </div>
+
+
+  <section class="dv-bench" id="bench-card">
+    <div class="dv-bench-h">Ориентиры для сравнения</div>
+    <table class="dv-bt" id="btbl" data-source="bench" data-row-key="benchmark">
+      <thead><tr><th data-field="benchmark">Ориентир</th><th data-field="value">Доходность</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="dv-card" id="chart-card">
+    <h2>Доходность годового дивиденда</h2>
+    <p class="dv-date">Загрузка данных…</p>
+    <p class="dv-note">Дивидендная доходность считается к текущей цене акции и будет актуализироваться раз в месяц. Сортировка по суммарной доходности; пунктир — ориентиры для сравнения.</p>
+    <div class="dv-legend" id="legend">
+      <span><i class="dv-sw" id="sw0"></i>Выплаченная/рекомендованная часть</span>
+      <span><i class="dv-sw" id="sw1"></i>Остаток (прогноз)</span>
+      <span><i class="dv-swl"></i>Ориентиры</span>
+    </div>
+    <div class="dv-blegend" id="bench-legend"></div>
+    <div class="dv-chart" id="chart" data-source="divs bench"></div>
+    <div class="dv-tip" id="tip"></div>
+  </section>
+
+  <section class="dv-card" id="table-card">
+    <h2>Дивиденды в рублях и доходность</h2>
+    <p class="dv-note">Нажмите на строку, чтобы увидеть дивполитику компании. Нажмите на заголовок столбца, чтобы отсортировать.</p>
+    <div class="dv-tbar"><input class="dv-search" id="search" type="search" placeholder="Поиск компании…"><button type="button" class="dv-all" id="expand-all">Раскрыть все дивполитики</button></div>
+    <div class="dv-tablebox">
+      <table class="dv-t" id="tbl" data-source="divs" data-row-key="company">
+        <thead><tr>
+          <th data-field="company"><button type="button" data-k="company">Компания</button></th>
+          <th data-field="group"><button type="button" data-k="group">В индексе</button></th>
+          <th data-field="price" class="num"><button type="button" data-k="price">Цена, ₽</button></th>
+          <th data-field="div_total_rub" class="num"><button type="button" data-k="div_total_rub">Дивиденд 2026, ₽</button></th>
+          <th data-field="div_paid_rub" class="num hide-n"><button type="button" data-k="div_paid_rub">Выплачено / рек., ₽</button></th>
+          <th data-field="div_rest_rub" class="num hide-n"><button type="button" data-k="div_rest_rub">Остаток, ₽</button></th>
+          <th data-field="total" class="num"><button type="button" data-k="total">Доходность 2026</button></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="dv-foot">* высокий риск снижения размера дивиденда или выплаты. Доходность — в % к текущей цене акции.</p>
+
+  <article class="dv-art" id="article">
+    <div class="dv-art-in">
+      <span class="dv-tag">#аналитическаясреда</span>
+      <h2>Дивиденды за 2026: разрыв с ОФЗ, стратегии для пассивного дохода</h2>
+      <p class="lead">Компании опубликовали полугодовые отчёты, а также заявления прогнозного характера по годовой прибыли. Произведём расчёт прогнозных дивидендов по итогам 2026 г. и посчитаем, насколько сегодня инвестирование в дивидендные акции привлекательно с точки зрения доходностей.</p>
+
+      <h3>От чего зависит привлекательность дивидендных акций</h3>
+      <ol>
+        <li><b>Финансовое положение компании</b> — тип (зрелая или растущая, т.е. прибыль растёт или стагнирует), долговая нагрузка и денежные потоки, частный бизнес или с госучастием.</li>
+        <li><b>Тренд по инфляции</b> — текущая ключевая ставка и прогнозная на дату выплаты; насколько прогнозный дивиденд превышает доходность безрисковых инструментов (особенно актуально для чисто дивидендных историй вроде Транснефть-п).</li>
+        <li><b>Сравнение с индексом</b> — соотношение дивидендной доходности отдельного эмитента со среднеисторической и прогнозной дивидендной доходностью индекса.</li>
+        <li><b>Стабильность выплат</b> — наличие и соблюдение дивидендной политики, цикличность прибыли компании.</li>
+      </ol>
+
+      <h3>Вводные данные на сегодня</h3>
+      <ul class="dv-facts">
+        <li><span class="v" data-ref="hist">—</span><span>Среднегодовая дивидендная доходность индекса (CAGR доходность MCFTR 2015–2026 — 12%, CAGR доходность IMOEX 2015–2026 — 4%, дельта — 8%).</span></li>
+        <li><span class="v" data-ref="index">—</span><span>Прогнозная дивидендная доходность индекса по итогам 2026 г.</span></li>
+        <li><span class="v" data-ref="bond">—</span><span>Текущая ставка бескупонной доходности 5-летних ОФЗ — доходность безрисковых инструментов.</span></li>
+        <li><span class="v" data-ref="rate">—</span><span>Прогноз ключевой ставки на лето 2027 г. Исходя из этого, требуемая норма доходности — <b data-ref="required">—</b> (в зависимости от риска и уровня листинга эмитента). При этом на последнем заседании ЦБ взял паузу в снижении; в октябре произошла индексация тарифов на 12–15%, годовая инфляция в сентябре 2026 г. обновила максимум, а общемировой проинфляционный сценарий повышает риски более длительной паузы.</span></li>
+        <li><span class="v na">Макро</span><span>Макроэкономический контекст предполагает рост бюджетного дефицита и, как следствие, государственного долга. Высокий объём предложения Минфина давит на цены облигаций, повышая их доходность.</span></li>
+      </ul>
+
+      <div class="dv-call key">
+        <span class="big" data-ref="gap">—</span>
+        <p>Разрыв между дивидендной доходностью индекса и доходностью безрисковых инструментов значительный. Высокий отрицательный спред отражает ожидания снижения прибыли: в среднем дивидендные акции в моменте дороги.</p>
+        <p>Текущий момент — не время для агрессивной ставки только на дивидендные акции. Для пассивных стратегий актуальны точечные инвестиции: необходимо оценивать близость дивидендной доходности к доходности ОФЗ и предсказуемость выплат.</p>
+      </div>
+
+      <div class="dv-call warn">
+        <span class="dv-call-h">🚩 Налоговые изменения</span>
+        <p>С включением дивидендов в налоговую базу по НДФЛ (НОБ — налогооблагаемая база) возрастает риск, что частные компании начнут делиться прибылью через дивиденды в меньшем объёме. Выплаты компаний с госучастием (они пополняют госбюджет) могут быть стабильнее.</p>
+      </div>
+
+      <div class="dv-call info">
+        <span class="dv-call-h">Компании вне индекса</span>
+        <p>Компании вне индекса считаются более рискованными, а значит, их доходность должна быть выше, чтобы начать рассматривать их в качестве кандидатов на портфельное удержание.</p>
+      </div>
+
+      <div class="dv-disc">
+        <strong>НЕ ЯВЛЯЕТСЯ ИНДИВИДУАЛЬНОЙ ИНВЕСТИЦИОННОЙ РЕКОМЕНДАЦИЕЙ</strong>
+        Данная статья — интеллектуальная собственность инвестиционного клуба Invest Privet+
+      </div>
+    </div>
+  </article>
+</div>
+
+<script>
+(function () {
+  const BLUE = '#1F5CFF', LIME = '#B6F03A', NAVY = '#0F2042', MUTED = '#5B6B86', GRID = '#E6EBF2', WARN = '#D97706';
+  const GROUPS = ['Индекс Мосбиржи', 'Вне индекса', 'Все'];
+  const num = (v) => { const n = Number(v); return isFinite(n) ? n : 0; };
+
+  dash.calc('summary', {
+    inputs: ['divs', 'bench'],
+    title: 'Сводка по группам',
+    description: 'Число компаний, медиана, лидер и сколько компаний выше ОФЗ 5 лет и прогноза КС — по каждой группе.',
+    fn: (divs, bench) => {
+      const b = (name) => Number((bench.find(r => r.benchmark === name) || {}).value);
+      const ofz = b('Доходность 5-летних ОФЗ');
+      const kc = b('Прогноз ключевой ставки ЦБ (лето 2027)');
+      return ['Индекс Мосбиржи', 'Вне индекса', 'Все'].map(group => {
+        const rs = divs.filter(r => group === 'Все' || r.group === group).map(r => ({ c: r.company, t: Number(r.total), p: Number(r.paid), k: Number(r.risk) }));
+        const ts = rs.map(r => r.t).sort((a, z) => a - z);
+        const m = ts.length % 2 ? ts[(ts.length - 1) / 2] : (ts[ts.length / 2 - 1] + ts[ts.length / 2]) / 2;
+        const top = rs.reduce((a, r) => (r.t > a.t ? r : a), rs[0]);
+        return {
+          group,
+          n: rs.length,
+          risky: rs.filter(r => r.k === 1).length,
+          median_total: Math.round(m * 10) / 10,
+          above_ofz: rs.filter(r => r.t > ofz).length,
+          above_kc: rs.filter(r => r.t > kc).length,
+          with_paid: rs.filter(r => r.p > 0).length,
+          top_company: top.c,
+          top_total: top.t
+        };
+      });
+    }
+  });
+
+  let group = 'Индекс Мосбиржи';
+  let hideRisk = false;
+  let sortK = 'total', sortDir = -1, q = '';
+  const openRows = new Set(); let allOpen = false;
+  const f1 = (v) => num(v).toFixed(1);
+  const root = document.querySelector('#dash-root .dv');
+  const tip = root.querySelector('#tip');
+  const SHORT = {
+    'Доходность 5-летних ОФЗ': 'ОФЗ 5 лет',
+    'Прогноз ключевой ставки ЦБ (лето 2027)': 'КС ЦБ, лето ’27',
+    'Прогноз див. доходности IMOEX за 2026': 'IMOEX, прогноз 2026',
+    'Средняя див. доходность IMOEX 2015–2026': 'IMOEX, среднее 2015–26'
+  };
+
+  // Controls
+  root.querySelectorAll('.dv-seg button').forEach(btn => btn.addEventListener('click', () => {
+    group = btn.dataset.g;
+    root.querySelectorAll('.dv-seg button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    renderAll();
+  }));
+  root.querySelector('#hide-risk').addEventListener('change', (e) => { hideRisk = e.target.checked; renderAll(); });
+  root.querySelector('#search').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); renderTable(); });
+  root.querySelector('#expand-all').addEventListener('click', () => {
+    allOpen = !allOpen; openRows.clear();
+    root.querySelector('#expand-all').textContent = allOpen ? 'Свернуть все' : 'Раскрыть все дивполитики';
+    renderTable();
+  });
+  root.querySelectorAll('#tbl th button').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.k;
+    if (sortK === k) sortDir = -sortDir; else { sortK = k; sortDir = (k === 'company' || k === 'group') ? 1 : -1; }
+    renderTable();
+  }));
+
+  function rowsAll() {
+    const d = dash.data('divs');
+    if (d.status !== 'ok') return null;
+    return d.data.map(r => ({ company: r.company, ticker: r.ticker, group: r.group, price: num(r.price), div_total_rub: num(r.div_total_rub), div_paid_rub: num(r.div_paid_rub), div_rest_rub: num(r.div_rest_rub), paid: num(r.paid), remainder: num(r.remainder), total: num(r.total), risk: num(r.risk), policy: r.policy || '', approved: num(r.policy_approved), sector: r.sector || '' }));
+  }
+  function rowsSel() {
+    const all = rowsAll();
+    if (!all) return null;
+    return all.filter(r => (group === 'Все' || r.group === group) && (!hideRisk || r.risk !== 1));
+  }
+
+  function renderSummary() {
+    const s = dash.data('summary');
+    root.querySelectorAll('[data-source="summary"]').forEach(el => {
+      el.setAttribute('data-where', 'group=' + group);
+    });
+    root.querySelector('#tk-grp').textContent = group === 'Все' ? 'из обеих групп' : (group === 'Вне индекса' ? 'вне индекса Мосбиржи' : 'из индекса Мосбиржи');
+    const ok = s.status === 'ok';
+    const row = ok ? (s.data || []).find(r => r.group === group) : null;
+    root.querySelectorAll('[data-source="summary"]').forEach(el => {
+      el.classList.toggle('dash-skeleton', !row && s.status === 'loading');
+      const f = el.dataset.field;
+      if (!row) { el.textContent = '—'; return; }
+      const v = row[f];
+      el.textContent = (f === 'median_total' || f === 'top_total') ? f1(v) : String(v);
+    });
+    root.querySelectorAll('.dv-kpi-val').forEach(el => { if (row || s.status !== 'loading') el.classList.remove('dash-skeleton'); });
+    const b = dash.data('bench');
+    root.querySelectorAll('.dv-kpi-label [data-source="bench"]').forEach(el => {
+      const r = b.status === 'ok' ? b.data.find(x => x.benchmark === new URLSearchParams(el.dataset.where).get('benchmark')) : null;
+      el.textContent = r ? num(r.value).toLocaleString('ru-RU', {maximumFractionDigits:2}) : '—';
+    });
+  }
+
+  function renderBench() {
+    const b = dash.data('bench');
+    const tb = root.querySelector('#btbl tbody');
+    tb.textContent = '';
+    if (b.status !== 'ok') return;
+    b.data.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.dataset.key = r.benchmark;
+      const td1 = document.createElement('td'); td1.className = 'lab'; td1.textContent = r.benchmark;
+      const td2 = document.createElement('td'); td2.className = 'num'; td2.textContent = num(r.value).toLocaleString('ru-RU', {maximumFractionDigits:2}) + '%';
+      tr.append(td2, td1); tb.append(tr);
+    });
+  }
+
+  function renderTable() {
+    const tb = root.querySelector('#tbl tbody');
+    tb.textContent = '';
+    const rs = rowsSel();
+    root.querySelectorAll('#tbl th').forEach(th => {
+      const k = th.querySelector('button').dataset.k;
+      th.setAttribute('aria-sort', k === sortK ? (sortDir > 0 ? 'ascending' : 'descending') : 'none');
+    });
+    if (!rs) return;
+    const max = d3.max(rowsAll(), r => r.total) || 1;
+    const list = rs.filter(r => !q || r.company.toLowerCase().includes(q)).sort((a, b) => {
+      const va = a[sortK], vb = b[sortK];
+      return (typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), 'ru')) * sortDir;
+    });
+    const px = (v) => v > 0 ? new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(v) : '—';
+    const rub = (v) => v > 0 ? new Intl.NumberFormat('ru-RU', { maximumFractionDigits: v < 1 ? 4 : 2 }).format(v) : '—';
+    const td = (cls, txt) => { const e = document.createElement('td'); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+    list.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.dataset.key = r.company;
+      const isOpen = allOpen ? !openRows.has(r.company) : openRows.has(r.company);
+      tr.className = 'dv-row' + (isOpen ? ' open' : '');
+      tr.tabIndex = 0;
+      tr.setAttribute('aria-expanded', String(isOpen));
+      const c = td('');
+      const ar = document.createElement('span'); ar.className = 'dv-ar'; ar.textContent = '▸'; c.append(ar);
+      c.append(document.createTextNode(r.company));
+      if (r.risk === 1) { const s = document.createElement('span'); s.className = 'dv-badge'; s.textContent = ' *'; c.append(s); }
+      const tk = document.createElement('span'); tk.className = 'dv-tk'; tk.textContent = r.ticker; c.append(tk);
+      const g = td('', r.group === 'Индекс Мосбиржи' ? 'да' : 'нет');
+      if (r.group === 'Индекс Мосбиржи') g.className = 'dv-yes';
+      const t = td('num');
+      const wrap = document.createElement('div'); wrap.className = 'dv-tot';
+      const bar = document.createElement('div'); bar.className = 'dv-bar';
+      const b1 = document.createElement('i'); b1.style.cssText = `width:${r.paid / max * 100}%;background:${BLUE}`;
+      const b2 = document.createElement('i'); b2.style.cssText = `width:${r.remainder / max * 100}%;background:${LIME}`;
+      bar.append(b1, b2);
+      const tv = document.createElement('b'); tv.textContent = f1(r.total) + '%';
+      wrap.append(bar, tv); t.append(wrap);
+      const split = document.createElement('div'); split.className = 'dv-split';
+      const sp = document.createElement('span'); sp.className = 'p'; sp.textContent = f1(r.paid) + '%';
+      const sr = document.createElement('span'); sr.className = 'r'; sr.textContent = f1(r.remainder) + '%';
+      split.append(sp, document.createTextNode(' выпл. / рек. + '), sr, document.createTextNode(' остаток'));
+      t.append(split);
+      const toggle = () => { openRows.has(r.company) ? openRows.delete(r.company) : openRows.add(r.company); renderTable(); };
+      tr.addEventListener('click', toggle);
+      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+      tr.append(c, g, td('num', px(r.price)), td('num strong', rub(r.div_total_rub)), td('num hide-n', rub(r.div_paid_rub)), td('num hide-n', rub(r.div_rest_rub)), t);
+      tb.append(tr);
+      if (isOpen) {
+        const dr = document.createElement('tr'); dr.className = 'dv-det';
+        const dc = document.createElement('td'); dc.colSpan = 7;
+        const box = document.createElement('div'); box.className = 'dv-pol';
+        const head = document.createElement('div'); head.className = 'dv-pol-h';
+        const lab = document.createElement('b'); lab.textContent = 'Дивполитика';
+        const st = document.createElement('span');
+        const has = r.policy.trim().length > 0;
+        st.className = 'dv-pill ' + (has && r.approved === 1 ? 'ok' : 'no');
+        st.textContent = r.approved < 0 ? "статус не указан" : has && r.approved === 1 ? 'утверждена' : (has ? 'не утверждена официально' : 'не утверждена');
+        head.append(lab, st);
+        if (r.sector) { const sc = document.createElement('span'); sc.className = 'dv-sec'; sc.textContent = r.sector; head.append(sc); }
+        const p = document.createElement('p');
+        p.textContent = has ? r.policy : 'Компания не раскрывает формализованную дивидендную политику — размер выплаты сложнее предсказать.';
+        box.append(head, p); dc.append(box);
+        const vw = root.querySelector('.dv-tablebox').clientWidth;
+        box.style.width = Math.min(760, Math.max(240, vw - 24)) + 'px'; dr.append(dc); tb.append(dr);
+      }
+    });
+  }
+
+  function renderChart() {
+    const box = root.querySelector('#chart');
+    box.textContent = '';
+    tip.style.display = 'none';
+    const d = dash.data('divs'), b = dash.data('bench');
+    if (d.status === 'error' || b.status === 'error') {
+      box.innerHTML = '<div class="dv-fail"><i></i>Failed to load</div>'; return;
+    }
+    const rs = rowsSel();
+    if (!rs || b.status !== 'ok') return;
+    const bench = b.data.map(r => ({ name: r.benchmark, short: SHORT[r.benchmark] || r.benchmark, v: num(r.value) })).sort((a, z) => z.v - a.v);
+    const data = rs.slice().sort((a, z) => z.total - a.total);
+    const W = Math.max(320, box.clientWidth);
+    const rowH = 24;
+    const svg = d3.select(box).append('svg').attr('width', '100%').attr('font-family', 'var(--font-anthropic-sans)');
+    // measure label widths
+    const meas = svg.append('g').attr('font-size', 12);
+    let lw = 0;
+    data.forEach(r => { const t = meas.append('text').text(r.company + (r.risk ? ' *' : '')); lw = Math.max(lw, t.node().getComputedTextLength()); });
+    meas.remove();
+    const narrow = W < 520;
+    const ml = Math.min(lw + 10, narrow ? 130 : 240), mr = 46, mt = W < 700 ? 12 : 4 * 36 + 8, mb = 24;
+    const H = mt + data.length * rowH + mb;
+    svg.attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+    const xmax = Math.max(d3.max(data, r => r.total) || 0, d3.max(bench, x => x.v));
+    const x = d3.scaleLinear([0, xmax * 1.04], [ml, W - mr]).nice();
+    const y = d3.scaleBand(data.map(r => r.company), [mt, mt + data.length * rowH]).padding(0.28);
+
+    // grid + axis
+    const ticks = x.ticks(narrow ? 4 : 8);
+    svg.append('g').selectAll('line').data(ticks).join('line')
+      .attr('x1', v => x(v)).attr('x2', v => x(v)).attr('y1', mt).attr('y2', H - mb)
+      .attr('stroke', GRID).attr('stroke-width', 1);
+    svg.append('g').selectAll('text').data(ticks).join('text')
+      .attr('x', v => x(v)).attr('y', H - mb + 16).attr('text-anchor', 'middle')
+      .attr('font-size', 11).attr('fill', MUTED).text(v => v + '%');
+    svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', mt).attr('y2', H - mb).attr('stroke', '#B8C2D3');
+
+    // rows
+    const g = svg.append('g').selectAll('g').data(data).join('g');
+    g.append('rect').attr('x', 0).attr('width', W).attr('y', r => y(r.company) - y.step() * y.paddingInner() / 2)
+      .attr('height', y.step()).attr('fill', 'transparent').attr('class', 'hit');
+    g.append('text').attr('x', ml - 8).attr('y', r => y(r.company) + y.bandwidth() / 2).attr('dy', '0.35em')
+      .attr('text-anchor', 'end').attr('font-size', 12).attr('fill', NAVY)
+      .text(r => {
+        let s = r.company + (r.risk ? ' *' : '');
+        return s;
+      })
+      .each(function () {
+        const el = this; let s = el.textContent;
+        while (el.getComputedTextLength() > ml - 12 && s.length > 4) { s = s.slice(0, -2); el.textContent = s + '…'; }
+      });
+    g.append('rect').attr('x', x(0)).attr('y', r => y(r.company)).attr('height', y.bandwidth())
+      .attr('width', r => Math.max(0, x(r.paid) - x(0))).attr('fill', BLUE).attr('rx', 3);
+    g.append('rect').attr('x', r => x(r.paid)).attr('y', r => y(r.company)).attr('height', y.bandwidth())
+      .attr('width', r => Math.max(0, x(r.total) - x(r.paid))).attr('fill', LIME).attr('rx', 3);
+    g.append('text').attr('x', r => x(r.total) + 5).attr('y', r => y(r.company) + y.bandwidth() / 2).attr('dy', '0.35em')
+      .attr('font-size', 11).attr('fill', MUTED).style('font-variant-numeric', 'tabular-nums')
+      .text(r => f1(r.total) + '%');
+
+    // benchmark lines: each its own color; labels on the chart when wide, a legend above it when narrow
+    const BCOL = { 'Доходность 5-летних ОФЗ': NAVY, 'Прогноз ключевой ставки ЦБ (лето 2027)': '#DC2626', 'Прогноз див. доходности IMOEX за 2026': '#0284C7', 'Средняя див. доходность IMOEX 2015–2026': WARN };
+    const bcol = (bm) => BCOL[bm.name] || NAVY;
+    const leg = root.querySelector('#bench-legend');
+    leg.textContent = '';
+    const compact = W < 700;
+    bench.slice().sort((a, z) => a.v - z.v).forEach(bm => {
+      const it = document.createElement('span');
+      const ln = document.createElement('i'); ln.className = 'dv-bl'; ln.style.borderTopColor = bcol(bm);
+      const v = document.createElement('b'); v.textContent = bm.v.toLocaleString('ru-RU', {maximumFractionDigits:2}) + '%'; v.style.color = bcol(bm);
+      it.append(ln, v, document.createTextNode(' ' + bm.short));
+      leg.append(it);
+    });
+    leg.style.display = compact ? 'flex' : 'none';
+    const bl = svg.append('g');
+    const ROWH = 36, rowsEnd = [];
+    bench.slice().sort((a, z) => a.v - z.v).forEach(bm => {
+      const xv = x(bm.v);
+      let y1 = mt - 4;
+      if (!compact) {
+        const gl = bl.append('g').attr('stroke', '#FFFFFF').attr('stroke-width', 4).attr('stroke-linejoin', 'round').style('paint-order', 'stroke');
+        const tn = gl.append('text').attr('font-size', 13).attr('font-weight', 700).attr('fill', bcol(bm))
+          .style('font-variant-numeric', 'tabular-nums').text(bm.v.toLocaleString('ru-RU', {maximumFractionDigits:2}) + '%');
+        const td = gl.append('text').attr('font-size', 11).attr('fill', MUTED).text(bm.short);
+        const w = Math.max(tn.node().getComputedTextLength(), td.node().getComputedTextLength());
+        const left = Math.min(Math.max(xv - w / 2, ml), W - w - 2);
+        let row = 0;
+        while (row < 3 && rowsEnd[row] !== undefined && rowsEnd[row] > left - 10) row++;
+        rowsEnd[row] = left + w;
+        const top = 4 + row * ROWH;
+        tn.attr('x', left + w / 2).attr('y', top + 12).attr('text-anchor', 'middle');
+        td.attr('x', left + w / 2).attr('y', top + 26).attr('text-anchor', 'middle');
+        y1 = top + 31;
+      }
+      bl.insert('line', ':first-child').attr('x1', xv).attr('x2', xv).attr('y1', y1).attr('y2', H - mb)
+        .attr('stroke', bcol(bm)).attr('stroke-opacity', 0.8).attr('stroke-dasharray', '4 3').attr('stroke-width', 1.5);
+    });
+
+    // tooltip
+    g.on('mousemove', function (ev, r) {
+      tip.textContent = '';
+      const t = document.createElement('div'); t.className = 't'; t.textContent = r.company + ' · ' + r.group; tip.append(t);
+      [[BLUE, 'Выплачено / рекомендовано', r.paid], [LIME, 'Остаток (прогноз)', r.remainder], [null, 'Итого', r.total]].forEach(([c, n, v]) => {
+        const row = document.createElement('div'); row.className = 'r';
+        const a = document.createElement('span');
+        if (c) { const sw = document.createElement('i'); sw.className = 'dv-sw'; sw.style.background = c; a.append(sw); }
+        a.append(document.createTextNode(n));
+        const bb = document.createElement('span'); bb.textContent = f1(v) + '%'; if (!c) bb.style.fontWeight = '600';
+        row.append(a, bb); tip.append(row);
+      });
+      if (r.risk === 1) { const rk = document.createElement('div'); rk.className = 'risk'; rk.textContent = '* высокий риск снижения выплаты'; tip.append(rk); }
+      tip.style.display = 'block';
+      const card = root.querySelector('#chart-card').getBoundingClientRect();
+      let lx = ev.clientX - card.left + 14, ly = ev.clientY - card.top + 14;
+      const tw = tip.offsetWidth;
+      if (lx + tw > card.width - 8) lx = ev.clientX - card.left - tw - 14;
+      tip.style.left = Math.max(8, lx) + 'px'; tip.style.top = ly + 'px';
+      d3.select(this).select('.hit').attr('fill', GRID);
+    }).on('mouseleave', function () {
+      tip.style.display = 'none';
+      d3.select(this).select('.hit').attr('fill', 'transparent');
+    });
+  }
+
+  function renderAll() {
+    root.querySelector('#sw0').style.background = BLUE;
+    root.querySelector('#sw1').style.background = LIME;
+    renderSummary(); renderChart(); renderTable(); renderBench();
+  }
+
+  dash.onData(renderAll);
+})();
+</script>
+
+</div>
+</body>
+</html>
