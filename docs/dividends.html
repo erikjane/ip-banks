@@ -188,17 +188,17 @@ body { margin: 0; background: #EEF2F7; padding: 16px; }
   <header class="dv-head" id="top">
     <h1>Прогноз дивидендов по итогам 2026 г.</h1>
     <p class="dv-take" id="takeaway">
-      <span class="dash-skeleton" data-source="summary" data-field="above_ofz" data-where="group=Индекс Мосбиржи" id="tk-ofz">—</span> из
-      <span class="dash-skeleton" data-source="summary" data-field="n" data-where="group=Индекс Мосбиржи" id="tk-n">—</span> компаний
-      <span id="tk-grp">из индекса Мосбиржи</span> дают прогнозную годовую доходность выше 5-летних ОФЗ.
+      <span class="dash-skeleton" data-source="summary" data-field="above_ofz" data-where="group=Все" id="tk-ofz">—</span> из
+      <span class="dash-skeleton" data-source="summary" data-field="n" data-where="group=Все" id="tk-n">—</span> компаний
+      <span id="tk-grp">из обеих групп</span> дают прогнозную годовую доходность выше 5-летних ОФЗ.
     </p>
   </header>
 
   <div class="dv-controls">
     <div class="dv-seg" role="group" aria-label="Группа компаний">
-      <button type="button" data-g="Индекс Мосбиржи" aria-pressed="true">Индекс Мосбиржи</button>
+      <button type="button" data-g="Все" aria-pressed="true">Все</button>
+      <button type="button" data-g="Индекс Мосбиржи" aria-pressed="false">Индекс Мосбиржи</button>
       <button type="button" data-g="Вне индекса" aria-pressed="false">Вне индекса</button>
-      <button type="button" data-g="Все" aria-pressed="false">Все</button>
     </div>
     <label class="dv-check"><input type="checkbox" id="hide-risk"> Скрыть компании с высоким риском (*)</label>
   </div>
@@ -329,7 +329,7 @@ body { margin: 0; background: #EEF2F7; padding: 16px; }
     }
   });
 
-  let group = 'Индекс Мосбиржи';
+  let group = 'Все';
   let hideRisk = false;
   let sortK = 'total', sortDir = -1, q = '';
   const openRows = new Set(); let allOpen = false;
