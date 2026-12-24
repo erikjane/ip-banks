@@ -51,6 +51,8 @@ def build(rows):
         if any(str(r[i]).startswith('#') for i in (0,1,2,24,31,32,33)):
             raise ValueError('Ошибка в данных компании')
         name = r[1].strip().rstrip('*').strip()
+        if ticker == 'X5' and name in ('X5 Ritаil', 'X5 Ritail'):
+            name = 'X5 Retail'
         if name == 'Куйбышевазот (обычка)' and ticker == 'KAZTP':
             ticker = 'KAZT'
         policy = (r[31] or '').strip()
