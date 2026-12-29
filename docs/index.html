@@ -753,8 +753,9 @@ function compSummary(secId,c){
     out.fair=sector.targets?.[c.sheet]??null;
     out.up=isNum(out.fair)&&price>0?out.fair/price-1:null;
     out.dyFc=true;
-    out.dps=dpsFc;
-    out.dy=isNum(dpsFc)&&price>0?dpsFc/price:null;
+    const annual=D.retailDividends?.divs?.find(row=>row.ticker===c.ticker);
+    out.dps=annual?.div_total_rub??null;
+    out.dy=isNum(annual?.total)?annual.total/100:null;
     out.targetNote=sector.notes?.[c.sheet];
     p.final=null;
     p.retail=true;
@@ -919,7 +920,7 @@ function renderSector(secId){
   const companyRows=A=>A.rows.map(({c:co,s})=>`<tr class="link" onclick="location.hash='${secId}-${co.id}'"><td>${esc(co.short)} <small style="color:var(--muted)">${co.ticker}</small></td>
     <td>${fmt(s.cap)}</td><td>${fmt(s.rev)}${secId==="medicine"?" "+(co.unit||"млрд ₽"):""}</td><td class="${isOilGas&&co.id==="rosn"&&isNum(s.mE)&&isNum(A.mE)&&s.mE>A.mE?"gd":c(s.mE,A.mE,1)}">${fmt(s.mE,"pct")}</td><td class="${c(s.mNet,A.mNet,1)}">${fmt(s.mNet,"pct")}</td>
     <td class="${isNum(s.pe)&&s.pe>0?c(s.pe,A.pe,-1):""}">${isNum(s.pe)&&s.pe<=0?'<span style="color:var(--muted)">убыток</span>':fmt(s.pe)}</td><td class="${secId==="metals"&&isNum(s.evE)&&s.evE<0&&s.ebitda<0?"bd":c(s.evE,A.evE,-1)}">${fmt(s.evE)}</td><td class="${isNum(s.debtE)&&s.debtE<0?(isNum(s.ebitda)&&s.ebitda<0?"bd":"gd"):c(s.debtE,A.debtE,-1)}">${fmt(s.debtE)}</td>
-    <td class="${c(s.dy,A.dy,1)}">${fmt(s.dy,"pct")}${s.dyFc?' <small style="color:var(--muted)">(прогноз)</small>':""}</td><td>${up(s.up)}</td></tr>`).join("");
+    <td class="${c(s.dy,A.dy,1)}">${secId==="retail"&&!isNum(s.dy)?"н/д":fmt(s.dy,"pct")}${s.dyFc?' <small style="color:var(--muted)">(прогноз)</small>':""}</td><td>${up(s.up)}</td></tr>`).join("");
   const notes=[A.peLoss.length?`P/E: ${A.peLoss.join(", ")} — убыток, в средний P/E не ${A.peLoss.length>1?"входят":"входит"}.`:"", A.pbOut.length?`P/B: ${A.pbOut.join(", ")} — собственный капитал маленький, в средний P/B не ${A.pbOut.length>1?"входят":"входит"}.`:"", secId==="nonferrous"&&isNum(A.evE)?`Средний EV/EBITDA (${fmt(A.evE)}×) рассчитан без аномального значения Ависмы.`:""].filter(Boolean).join(" ");
   const chartGroups=isOilGas?segments:[{key:"",title:S.name,summary:A}];
   const averageRow=A=>`<tr class="total"><td>${isOilGas?"Среднее LTM":"Среднее"}</td><td></td><td></td><td>${fmt(A.mE,"pct")}</td><td>${fmt(A.mNet,"pct")}</td><td>${fmt(A.pe)}</td><td>${fmt(A.evE)}</td><td>${fmt(A.debtE)}</td><td>${fmt(A.dy,"pct")}</td><td></td></tr>`;
@@ -1190,7 +1191,7 @@ function renderCompany(secId,co){
       <div class="tile"><span>P/E LTM</span><b>${isNum(s.pe)&&s.pe<=0?'<span style="color:var(--muted);font-size:.8em">убыток</span>':fmt(s.pe)}</b></div>
       ${fin?`<div class="tile"><span>P/BV LTM</span><b>${fmt(s.pb)}</b></div><div class="tile"><span>ROE LTM</span><b>${fmt(s.roe,"pct")}</b></div>`
          :`<div class="tile"><span>EV/${co.oibda?"OIBDA":"EBITDA"} LTM</span><b>${fmt(s.evE)}</b></div><div class="tile"><span>Долг/${co.oibda?"OIBDA":"EBITDA"} LTM</span><b>${fmt(s.debtE)}</b></div>`}
-      <div class="tile"><span>${s.dyFc?"Див. доходность (прогноз)":"Див. доходность 12 мес"}</span><b>${(["fertilizers","pharma","industry","metals","consumer","oilgas","nonferrous","retail"].includes(secId)||p.isMedicine&&s.dyFc)&&!isNum(s.dy)?"н/д":fmt(s.dy,"pct")}</b>${s.dy4?`<small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">выплаты за 4 квартала: ${rub(s.dps)}</small>`:""}${s.dyFc&&(!["fertilizers","pharma","industry","medicine","metals","oilgas","retail"].includes(secId)||isNum(s.dps))?`<small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">дивиденд ${rub(s.dps,["grids","power"].includes(secId))}${(()=>{const m=String(p.cols.find(x=>x.kind==="fc")?.label||"").match(/(\d{2,4})/); return m?" за "+(m[1].length===2?"20"+m[1]:m[1])+" г.":""})()}</small>`:""}${co.id==="mrkc"&&s.dividendNote?`<small style="display:block;color:var(--sec);font-size:12px;margin-top:8px;line-height:1.35">${esc(s.dividendNote)}</small>`:""}</div>
+      <div class="tile"><span>${s.dyFc?"Див. доходность (прогноз)":"Див. доходность 12 мес"}</span><b>${(["fertilizers","pharma","industry","metals","consumer","oilgas","nonferrous","retail"].includes(secId)||p.isMedicine&&s.dyFc)&&!isNum(s.dy)?"н/д":fmt(s.dy,"pct")}</b>${s.dy4?`<small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">выплаты за 4 квартала: ${rub(s.dps)}</small>`:""}${s.dyFc&&(!["fertilizers","pharma","industry","medicine","metals","oilgas","retail"].includes(secId)||isNum(s.dps))?`<small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">дивиденд ${rub(s.dps,["grids","power"].includes(secId))}${(()=>{if(secId==="retail") return " за 2026 г."; const m=String(p.cols.find(x=>x.kind==="fc")?.label||"").match(/(\d{2,4})/); return m?" за "+(m[1].length===2?"20"+m[1]:m[1])+" г.":""})()}</small>`:""}${co.id==="mrkc"&&s.dividendNote?`<small style="display:block;color:var(--sec);font-size:12px;margin-top:8px;line-height:1.35">${esc(s.dividendNote)}</small>`:""}</div>
       ${co.preferred?`<div class="tile"><span>Див. доходность (ап, прогноз)</span><b>${isNum(s.dyPref)?fmt(s.dyPref,"pct"):"н/д"}</b>${isNum(s.dpsPref)?`<small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">дивиденд ${rub(s.dpsPref)}</small>`:""}</div>`:""}
       ${(["medicine","fertilizers","metals"].includes(secId)||["pharma","consumer","oilgas","nonferrous","grids","power","construction","retail"].includes(secId)&&!co.unlisted)?`<div class="tile"><span>Целевая цена</span><b>${secId==="retail"&&!isNum(s.fair)?"н/д":s.listingNote?esc(s.listingNote):rub(s.fair,["grids","power"].includes(secId))}</b></div>`:""}<div class="tile hl"><span>Апсайд к справедливой</span><b>${secId==="construction"?"0%":isNum(s.up)&&s.up>-0.999?(s.up>=0?"+":"")+nf(1).format(s.up*100)+"%":"н/д"}</b><a href="${club}" target="_blank" rel="noopener">Обзор в Клубе →</a></div>
     </div>
@@ -1597,8 +1598,8 @@ async function getJSON(name){
 async function load(){
   if(EMBED){ D=EMBED; renameCells(D.sectors&&D.sectors.banks); }
   else{
-    const [catalog,banks,rsbu,clock,test]=await Promise.all([getJSON("catalog.json"),getJSON("sectors/banks.json"),getJSON("rsbu.json"),getJSON("clock.json"),getJSON("test.json")]);
-    renameCells(banks); D={catalog,sectors:{banks},rsbu,clock,test};
+    const [catalog,banks,rsbu,clock,test,retailDividends]=await Promise.all([getJSON("catalog.json"),getJSON("sectors/banks.json"),getJSON("rsbu.json"),getJSON("clock.json"),getJSON("test.json"),getJSON("dividends.json")]);
+    renameCells(banks); D={catalog,sectors:{banks},rsbu,clock,test,retailDividends};
     const extra=(catalog?.sectors||[]).filter(x=>x.active&&SECTORS[x.id]);
     (await Promise.all(extra.map(x=>getJSON("sectors/"+x.id+".json")))).forEach((j,i)=>{ if(j) D.sectors[extra[i].id]=j; });
   }
