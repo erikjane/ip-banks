@@ -320,6 +320,14 @@ const SECTORS = {
     {id:"bane",short:"Башнефть",sheet:"Башнефть",ticker:"BANE",compactLabels:true},
     {id:"nvtk",short:"Новатэк",sheet:"Новатэк",ticker:"NVTK",compactLabels:true},
     {id:"gazp",short:"Газпром",sheet:"Газпром",ticker:"GAZP",compactLabels:true}]},
+  retail:{name:"Ретейл", companies:[
+    {id:"x5",short:"X5",sheet:"х5",ticker:"X5"},
+    {id:"mgnt",short:"Магнит",sheet:"магнит",ticker:"MGNT"},
+    {id:"lent",short:"Лента",sheet:"лента",ticker:"LENT"},
+    {id:"belu",short:"Новабев",sheet:"Новабев",ticker:"BELU"},
+    {id:"hnfg",short:"Henderson",sheet:"хэндерсон",ticker:"HNFG"},
+    {id:"vseh",short:"ВсеИнструменты.ру",sheet:"ВИ",ticker:"VSEH"}
+  ].map(c=>({...c,compactLabels:true,divForecast:true}))},
   consumer:{name:"Потребительский сектор", companies:[
     {id:"gche",short:"Черкизово",sheet:"Черкизово",ticker:"GCHE",compactLabels:true},
     {id:"ragr",short:"Русагро",sheet:"Русагро",ticker:"RAGR"},
@@ -661,8 +669,8 @@ function bankAverages(){
 const mval=(p,re)=>{const r=p.mult.find(m=>re.test(norm(m.label))); return r?ltm(p,r):null;};
 function compSummary(secId,c){
   const g=D.sectors[secId]?.sheets?.[c.sheet]; if(!g) return null;
-  const p=parseCompany(g,secId==="finance"?c.id:null,["pharma","consumer","oilgas","nonferrous","grids","power","construction"].includes(secId),secId==="medicine",["oilgas","nonferrous"].includes(secId)), L=re=>ltm(p,findRow(p,re));
-  p.percentEarningsYield=["nonferrous","consumer","oilgas","construction"].includes(secId);
+  const p=parseCompany(g,secId==="finance"?c.id:null,["pharma","consumer","oilgas","nonferrous","grids","power","construction","retail"].includes(secId),secId==="medicine",["oilgas","nonferrous","retail"].includes(secId)), L=re=>ltm(p,findRow(p,re));
+  p.percentEarningsYield=["retail","nonferrous","consumer","oilgas","construction"].includes(secId);
   if(secId==="medicine" && c.id==="mdmg") p.activityGrid=g;
   // дивиденд: LTM, либо прогнозный (столбец «Прогноз…»), если для компании так задано
   const dRow=findRow(p,/^дивиденды на акцию/i), fci=p.cols.findIndex(x=>x.kind==="fc");
@@ -739,6 +747,23 @@ function compSummary(secId,c){
       out.dps=isNum(out.dy)&&priceValue>0?out.dy*priceValue:null;
     }
     if(["consumer","oilgas","nonferrous"].includes(secId)) out.targetNote=g.find(row=>row[0]==="Комментарий к целевой цене")?.[1];
+  }
+  if(secId==="retail"){
+    const sector=D.sectors.retail;
+    out.fair=sector.targets?.[c.sheet]??null;
+    out.up=isNum(out.fair)&&price>0?out.fair/price-1:null;
+    out.dyFc=true;
+    out.dps=dpsFc;
+    out.dy=isNum(dpsFc)&&price>0?dpsFc/price:null;
+    out.targetNote=sector.notes?.[c.sheet];
+    p.final=null;
+    p.retail=true;
+    p.blocks[0].title="Операционные показатели";
+    out.rev=L(/^выручка(,|$)/i);
+    if(c.id==="vseh"){
+      p.blocks.at(-2).title="Операционные показатели";
+      p.blocks.at(-1).title="Денежный поток и долг";
+    }
   }
   if(secId==="construction"){
     const row=D.sectors.construction.sheets["средние"].find(r=>norm(String(r[0]).replace(/\*$/,""))===norm(c.sheet));
@@ -907,7 +932,7 @@ function renderSector(secId){
       <div class="tile"><span>Средний EV/EBITDA</span><b>${fmt(A.evE)}</b></div>
       <div class="tile"><span>Средний Долг/EBITDA</span><b>${fmt(A.debtE)}</b></div>
       <div class="tile"><span>Рентабельность EBITDA</span><b>${fmt(A.mE,"pct")}</b></div>
-      <div class="tile"><span>Средняя див. доходность${["fertilizers","pharma","industry","metals","consumer","oilgas","nonferrous","grids","power","construction"].includes(secId)?" (прогноз)":""}</span><b>${fmt(A.dy,"pct")}</b></div>
+      <div class="tile"><span>Средняя див. доходность${["fertilizers","pharma","industry","metals","consumer","oilgas","nonferrous","grids","power","construction","retail"].includes(secId)?" (прогноз)":""}</span><b>${fmt(A.dy,"pct")}</b></div>
     </div>`}
     <h2>Компании</h2><div class="bankbtns">${btns}</div>
     <h2>Сравнение компаний</h2>
@@ -1114,7 +1139,7 @@ function compChart(p,kind,unit="млрд ₽"){
         const pv=j>0?r.vals[yi[j-1]]:null; return isNum(pv)&&pv>0&&p.cols[yi[j-1]].kind==="year"? v/pv-1 : null; }); };
     const GC=["#1F5CFF","#0F2042","#64748B"];
     const gl=(l,d,i)=>({type:"line",label:l,data:d,yAxisID:"y1",borderColor:GC[i],backgroundColor:"#FFFFFF",borderWidth:1.5,borderDash:i===2?[4,3]:[],pointRadius:2.5,pointBorderWidth:1.5,tension:.25,spanGaps:true,_g:true,order:-1});
-    const reR=p.isMedicine?/^(выручка|структура выручки)/i:/^выручка/i, reE=p.oibda?/^oibda/i:/^(скорр\.?\s*)?ebitda/i, reN=/^чистая прибыль/i;
+    const reR=p.retail?/^выручка(,|$)/i:p.isMedicine?/^(выручка|структура выручки)/i:/^выручка/i, reE=p.oibda?/^oibda/i:/^(скорр\.?\s*)?ebitda/i, reN=/^чистая прибыль/i;
     const cfg=base("bar",[bar("Выручка",ser(reR),0),bar(p.oibda?"OIBDA":"EBITDA",ser(reE),1),bar("Чистая прибыль",ser(reN),2),
       gl("Рост выручки",gr(reR),0),gl(p.oibda?"Рост OIBDA":"Рост EBITDA",gr(reE),1),gl("Рост прибыли",gr(reN),2)],false,true);
     // столбцы — в нижней части, линии роста — в верхней, чтобы не налезали
@@ -1152,7 +1177,7 @@ function renderCompany(secId,co){
   const p=s.p, club=co.review||CLUB_URL||"#"; let mode="year"; const fin=S.kind==="fin", CH=(co.extraCharts||[]).concat(fin?COMP_CHARTS_FIN:COMP_CHARTS), defs=co.defaultCharts||(fin?["np","cash"]:["fin","mrg"]);
   p.compactLabels=co.compactLabels;
   p.isAlrosa=secId==="nonferrous"&&co.id==="alrs";
-  p.consumer=secId==="consumer";
+  p.consumer=["consumer","retail"].includes(secId);
   app.innerHTML=`<div class="crumbs"><a href="#sectors">Отрасли</a> / <a href="#${secId}">${esc(S.name)}</a> / ${esc(co.short)}</div>
     <h1>${esc(co.short)} <span class="go" style="font-size:14px;vertical-align:middle">${co.ticker}</span></h1>
     <p class="sub">МСФО · суммы в ${co.unit||"млрд ₽"} · LTM — последние 12 месяцев</p>
@@ -1165,9 +1190,9 @@ function renderCompany(secId,co){
       <div class="tile"><span>P/E LTM</span><b>${isNum(s.pe)&&s.pe<=0?'<span style="color:var(--muted);font-size:.8em">убыток</span>':fmt(s.pe)}</b></div>
       ${fin?`<div class="tile"><span>P/BV LTM</span><b>${fmt(s.pb)}</b></div><div class="tile"><span>ROE LTM</span><b>${fmt(s.roe,"pct")}</b></div>`
          :`<div class="tile"><span>EV/${co.oibda?"OIBDA":"EBITDA"} LTM</span><b>${fmt(s.evE)}</b></div><div class="tile"><span>Долг/${co.oibda?"OIBDA":"EBITDA"} LTM</span><b>${fmt(s.debtE)}</b></div>`}
-      <div class="tile"><span>${s.dyFc?"Див. доходность (прогноз)":"Див. доходность 12 мес"}</span><b>${(["fertilizers","pharma","industry","metals","consumer","oilgas","nonferrous"].includes(secId)||p.isMedicine&&s.dyFc)&&!isNum(s.dy)?"н/д":fmt(s.dy,"pct")}</b>${s.dy4?`<small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">выплаты за 4 квартала: ${rub(s.dps)}</small>`:""}${s.dyFc&&(!["fertilizers","pharma","industry","medicine","metals","oilgas"].includes(secId)||isNum(s.dps))?`<small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">дивиденд ${rub(s.dps,["grids","power"].includes(secId))}${(()=>{const m=String(p.cols.find(x=>x.kind==="fc")?.label||"").match(/(\d{2,4})/); return m?" за "+(m[1].length===2?"20"+m[1]:m[1])+" г.":""})()}</small>`:""}${co.id==="mrkc"&&s.dividendNote?`<small style="display:block;color:var(--sec);font-size:12px;margin-top:8px;line-height:1.35">${esc(s.dividendNote)}</small>`:""}</div>
+      <div class="tile"><span>${s.dyFc?"Див. доходность (прогноз)":"Див. доходность 12 мес"}</span><b>${(["fertilizers","pharma","industry","metals","consumer","oilgas","nonferrous","retail"].includes(secId)||p.isMedicine&&s.dyFc)&&!isNum(s.dy)?"н/д":fmt(s.dy,"pct")}</b>${s.dy4?`<small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">выплаты за 4 квартала: ${rub(s.dps)}</small>`:""}${s.dyFc&&(!["fertilizers","pharma","industry","medicine","metals","oilgas","retail"].includes(secId)||isNum(s.dps))?`<small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">дивиденд ${rub(s.dps,["grids","power"].includes(secId))}${(()=>{const m=String(p.cols.find(x=>x.kind==="fc")?.label||"").match(/(\d{2,4})/); return m?" за "+(m[1].length===2?"20"+m[1]:m[1])+" г.":""})()}</small>`:""}${co.id==="mrkc"&&s.dividendNote?`<small style="display:block;color:var(--sec);font-size:12px;margin-top:8px;line-height:1.35">${esc(s.dividendNote)}</small>`:""}</div>
       ${co.preferred?`<div class="tile"><span>Див. доходность (ап, прогноз)</span><b>${isNum(s.dyPref)?fmt(s.dyPref,"pct"):"н/д"}</b>${isNum(s.dpsPref)?`<small style="display:block;color:var(--muted);font-size:12px;margin-top:4px">дивиденд ${rub(s.dpsPref)}</small>`:""}</div>`:""}
-      ${(["medicine","fertilizers","metals"].includes(secId)||["pharma","consumer","oilgas","nonferrous","grids","power","construction"].includes(secId)&&!co.unlisted)?`<div class="tile"><span>Целевая цена</span><b>${s.listingNote?esc(s.listingNote):rub(s.fair,["grids","power"].includes(secId))}</b></div>`:""}<div class="tile hl"><span>Апсайд к справедливой</span><b>${secId==="construction"?"0%":isNum(s.up)&&s.up>-0.999?(s.up>=0?"+":"")+nf(1).format(s.up*100)+"%":"н/д"}</b><a href="${club}" target="_blank" rel="noopener">Обзор в Клубе →</a></div>
+      ${(["medicine","fertilizers","metals"].includes(secId)||["pharma","consumer","oilgas","nonferrous","grids","power","construction","retail"].includes(secId)&&!co.unlisted)?`<div class="tile"><span>Целевая цена</span><b>${secId==="retail"&&!isNum(s.fair)?"н/д":s.listingNote?esc(s.listingNote):rub(s.fair,["grids","power"].includes(secId))}</b></div>`:""}<div class="tile hl"><span>Апсайд к справедливой</span><b>${secId==="construction"?"0%":isNum(s.up)&&s.up>-0.999?(s.up>=0?"+":"")+nf(1).format(s.up*100)+"%":"н/д"}</b><a href="${club}" target="_blank" rel="noopener">Обзор в Клубе →</a></div>
     </div>
     ${s.dividendNote&&co.id!=="mrkc"?`<p class="note">Прогноз дивидендов: ${esc(s.dividendNote)}</p>`:""}
     <div class="card clubbar"><div><b style="font-size:16px">Разбор ${esc(co.short)} в клубе Инвест Привет+</b><div class="note" style="margin:4px 0 0">Почему такая справедливая стоимость, риски и что делать с акцией.</div></div><a class="btn lime" href="${club}" target="_blank" rel="noopener">Обзор в Клубе →</a></div>
@@ -1175,7 +1200,7 @@ function renderCompany(secId,co){
     <div class="charts">${[0,1].map(k=>`<div class="card"><select class="csel" id="sel${k}">${CH.map(c=>`<option value="${c.id}"${c.id===defs[k]?" selected":""}>${co.unit?c.t.replace("млрд ₽",co.unit):c.t}</option>`).join("")}</select><div class="chart-wrap"><canvas id="c${k}"></canvas></div></div>`).join("")}</div>
     <div class="sec-head"><h2>Финансовые показатели</h2><div class="toggle" id="tg"><button data-m="year" class="on">Годы</button><button data-m="q">${co.preferred||secId==="industry"?"Кварталы / полугодия":"Кварталы"}</button><button data-m="all">Все</button></div></div>
     <div id="fin"></div><h2>Мультипликаторы</h2><div id="mult"></div>
-    ${!co.unlisted&&(p.fc.length||!s.nav)?`<h2>Мультипликаторный прогноз</h2>${co.fcNote?`<div class="card notebar"><b>Почему только EV/EBITDA.</b> ${esc(co.fcNote)}</div>`:""}${fcHTML(co.fcOnly?{...p,fc:p.fc.filter(b=>co.fcOnly.includes(norm(b.method)))}:p,s.price,s)}${(co.targetNote||s.targetNote)?`<p class="note"${["oilgas","nonferrous"].includes(secId)?' style="white-space:pre-line"':""}>${["oilgas","nonferrous","grids","power","construction"].includes(secId)?"<strong>Комментарий</strong><br>":""}${esc(co.targetNote||s.targetNote)}</p>`:""}`:""}${s.nav?navHTML(s):""}`;
+    ${!co.unlisted&&(p.fc.length||!s.nav)?`<h2>Мультипликаторный прогноз</h2>${co.fcNote?`<div class="card notebar"><b>Почему только EV/EBITDA.</b> ${esc(co.fcNote)}</div>`:""}${fcHTML(co.fcOnly?{...p,fc:p.fc.filter(b=>co.fcOnly.includes(norm(b.method)))}:p,s.price,s)}${(co.targetNote||s.targetNote)?`<p class="note"${["oilgas","nonferrous"].includes(secId)?' style="white-space:pre-line"':""}>${["oilgas","nonferrous","grids","power","construction","retail"].includes(secId)?"<strong>Комментарий</strong><br>":""}${esc(co.targetNote||s.targetNote)}</p>`:""}`:""}${s.nav?navHTML(s):""}`;
   const draw=()=>{document.getElementById("fin").innerHTML=tableHTML(p,mode);document.getElementById("mult").innerHTML=multHTML(p,mode);if(co.id==="mdmg")app.querySelectorAll("td:first-child,th").forEach(el=>{el.style.whiteSpace="normal";el.style.maxWidth=el.cellIndex===0?"220px":"100px";});}; draw();
   document.getElementById("tg").onclick=e=>{const x=e.target.closest("button"); if(!x) return; mode=x.dataset.m; [...e.currentTarget.children].forEach(y=>y.classList.toggle("on",y===x)); draw();};
   if(window.Chart){ Chart.defaults.font.family="Manrope"; Chart.defaults.color="#475569";
@@ -1191,7 +1216,7 @@ function renderSectors(){
       return `<tr class="${on?"link":"off"}" ${on?`onclick="location.hash='${s.id}'"`:""}>
       <td>${esc(s.name)}${on?'<span class="go">открыть</span>':'<span class="soon">скоро</span>'}</td>
       <td>${T?(T.nAvg??T.n):"—"}</td><td>${w(T?.pe)}</td><td>${w(T?.pb)}</td><td>${SECTORS[s.id].kind==="fin"?'<span title="Для финансовых компаний не применимо">н/п</span>':w(T?.debtE)}</td><td>${w(T?.roe,"pct")}</td>
-      <td>${SECTORS[s.id].kind==="fin"?'<span title="Для финансовых компаний не применимо">н/п</span>':w(T?.mOp,"pct")}</td><td>${SECTORS[s.id].kind==="fin"?'<span title="Для финансовых компаний не применимо">н/п</span>':w(T?.mNet,"pct")}</td><td>${w(T?.dy,"pct")}${["fertilizers","pharma","industry","metals","consumer","oilgas","nonferrous","grids","power","construction"].includes(s.id)&&isNum(T?.dy)?' <small style="color:var(--muted)">(прогноз)</small>':""}</td></tr>`; }
+      <td>${SECTORS[s.id].kind==="fin"?'<span title="Для финансовых компаний не применимо">н/п</span>':w(T?.mOp,"pct")}</td><td>${SECTORS[s.id].kind==="fin"?'<span title="Для финансовых компаний не применимо">н/п</span>':w(T?.mNet,"pct")}</td><td>${w(T?.dy,"pct")}${["fertilizers","pharma","industry","metals","consumer","oilgas","nonferrous","grids","power","construction","retail"].includes(s.id)&&isNum(T?.dy)?' <small style="color:var(--muted)">(прогноз)</small>':""}</td></tr>`; }
     const a = s.id==="banks"? A : null;
     const na=`<span title="Для банков не применимо: у банков нет EBITDA и выручки в привычном смысле">н/п</span>`;
     const v=(x,k)=>a? (x===null? na : fmt(x,k)) : "—";
@@ -1408,7 +1433,7 @@ function fcHTML(p,price,avg){
     const rows=b.rows.map((r,index)=>{
       if(p.isElectricGrid&&r.label.trim().toLowerCase()==="собственное значение чистой прибыли") return "";
       let l=r.label; const m=l.match(/^целевая цена\s*(\d)?\s*(\(.+\))?/i);
-      if(m&&!p.gridValuation){const suf=m[2]||""; cnt[suf]=(cnt[suf]||0)+1; l=`Целевая цена ${suf} · ${by(cnt[suf])}`;}
+      if(m&&!p.gridValuation&&!(p.retail&&r.label==="Целевая цена")){const suf=m[2]||""; cnt[suf]=(cnt[suf]||0)+1; l=`Целевая цена ${suf} · ${by(cnt[suf])}`;}
       const up=/^апсайд/i.test(r.label), tp=/^целевая цена/i.test(r.label);
       const nd=/чистого долга|чистый долг/i.test(r.label);
       const cell=v=>nd&&isNum(v)&&v<0?`<span class="goodneg">${fmt(v)}</span>`:up?forecastUp(v):tp?(floorTargets&&isNum(v)?`<b>${rub(Math.max(0,v),Boolean(p.gridValuation))}</b>`:isNum(v)&&v>0?`<b>${rub(v,Boolean(p.gridValuation))}</b>`:isNum(v)&&v<0?`<b style="color:#B91C1C" title="Отрицательная: долг больше оценки бизнеса">${rub(v,Boolean(p.gridValuation))}</b>`:`<span class="badge na">н/д</span>`):fmt(v);
@@ -1432,7 +1457,7 @@ function fcHTML(p,price,avg){
   if(avg&&avg.fairSpec!==undefined){ if(avg.nav) return `<div class="fc">${cards}</div>`; return `<div class="fc">${cards}</div>${fairBlock(avg,price)}`; }
   const fin=!p.isIndustry&&!p.isMetals&&(f||p.pharma)&&avg&&isNum(avg.fair)?`<div class="final"><div class="big"><span class="lbl">${p.pharma?"Итоговая целевая цена":`Итоговая справедливая стоимость · среднее ${f.labels.map((l,i)=>isNum(f.values[i])&&f.values[i]>0?`${esc(l)}: ${rub(f.values[i])}`:"").filter(Boolean).join(" и ")}`}</span><b>${rub(avg.fair)}</b>${pctBadge(avg.up)}</div><div class="tile"><span>Текущая цена</span><b>${rub(price)}</b></div></div>`
     : f?`<div class="final">${f.labels.map((l,i)=>`<div class="big"><span class="lbl">Итоговая справедливая стоимость · ${esc(l)}</span><b>${isNum(f.values[i])&&(p.isIndustry||p.isMetals||f.values[i]>0)?rub(f.values[i]):"н/д"}</b>${forecastUp(f.upside[i])}</div>`).join("")}<div class="tile"><span>Текущая цена</span><b>${rub(price)}</b></div></div>`:"";
-  return `<div class="fc"${p.isAlrosa?' style="grid-template-columns:minmax(0,1fr)"':""}>${cards}</div>${fin}`;
+  return `<div class="fc"${p.isAlrosa||p.retail?' style="grid-template-columns:minmax(0,1fr)"':""}>${cards}</div>${fin}`;
 }
 const BANK_CHARTS=[
   {id:"inc",t:"Чистые процентные и комиссионные доходы, прибыль, млрд ₽"},

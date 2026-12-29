@@ -133,10 +133,81 @@ def pick_sheets(all_names, rule):
     return names
 
 
+def retail_data(grids):
+    sheets, targets, notes = {}, {}, {}
+    for name, rows in grids.items():
+        vi = name == "ВИ"
+        mult = next(i for i,r in enumerate(rows) if r and str(r[0]).startswith("Мультипликаторы"))
+        head = rows[0][:]
+        ltm = max(i for i,v in enumerate(head) if str(v).startswith("LTM"))
+        head[ltm] = "LTM"
+        for i in range(ltm+1,len(head)):
+            if isinstance(head[i],(float,int)):
+                head[i] = f"П{int(head[i])}"
+        grid = [head]
+        aliases = {1:"Инфляция",13:"Темпы роста",15:"Темпы роста",17:"Темпы роста",19:"Темпы роста",
+                   20:"Рентабельность EBITDA",21:"Рентабельность чистой прибыли",28:"Дивиденды на акцию, ₽",
+                   31:"Дивиденды / прибыль, %",35:"Капитал",43:"P/E",46:"EV/EBITDA",47:"Долг/EBITDA"}
+        for i,r in enumerate(rows[1:mult],1):
+            if not r or str(r[0]).startswith(("Отчет","Дивиденды по дате","Баланс","Стоимость","Рыночная стоимость","Финансовые результаты","Денежный поток,")) or r[0]=="Дивиденды":
+                grid.append([])
+            else:
+                grid.append([aliases.get(i,r[0]) if vi else r[0],"",*r[2:len(head)]])
+        if vi:
+            if not all(rows[i][0].startswith("Расчётная цена") for i in (70,75)):
+                raise ValueError("Check VSEH valuation rows")
+            prices = rows[70][2:5] + rows[75][2:5]
+            grid.extend([[],*([r[0],"",*r[2:len(head)]] for r in rows[50:60]),[],
+                         *([r[0],"",*r[2:len(head)]] for r in rows[61:67])])
+        grid.append(["Мультипликаторы"])
+        for i in range(mult+1,mult+7):
+            r=rows[i]
+            if not r: break
+            grid.append([aliases.get(i,r[0]),"",*r[2:len(head)]] if vi else r[:len(head)])
+        grid.append(["Мультипликаторный прогноз"])
+        if vi:
+            for method,indices in [("P/E",[68,69,70,71]),("EV/EBITDA",[72,73,74,75,76])]:
+                grid.append([method,*rows[67][2:5]])
+                for i in indices:
+                    label={70:"Целевая цена",75:"Целевая цена",71:"Апсайд",76:"Апсайд"}.get(i,rows[i][0])
+                    grid.append([label,*rows[i][2:5]])
+                grid.append([])
+            notes[name]=" ".join(rows[i][2] for i in (77,78))
+        else:
+            start=next(i for i,r in enumerate(rows) if r and r[0]=="Мультипликаторный прогноз")
+            end=next(i for i,r in enumerate(rows) if "ИТОГОВАЯ СС" in r)
+            col=rows[end].index("ИТОГОВАЯ СС")
+            values=rows[end+2]
+            prices = []
+            for j in range(col,len(rows[end+1])):
+                if not rows[end+1][j]: break
+                prices.append(values[j] if j<len(values) else "")
+            width=3
+            for r in rows[start+1:end+4]:
+                if not r or not r[0]:
+                    grid.append([])
+                    continue
+                if str(r[0]).startswith("Собственное значение") and not any(r[1:3]): continue
+                line=r[:width]
+                if name=="лента" and r[0]=="EV/EBITDA":
+                    width=5
+                    line=[*r[:3],"П2028 · 1","П2028 · 2"]
+                grid.append(line)
+        if len(prices)<2 or (vi and len(prices)!=6) or not all(isinstance(v,(int,float)) for v in prices):
+            raise ValueError(f"Missing retail targets: {name}")
+        targets[name]=round(sum(prices)/len(prices),6)
+        sheets[name]=trim_grid(grid)
+    return {"id":"retail","sheets":sheets,"targets":targets,"notes":notes}
+
+
 def build_sector(src, sector):
     sid = sector["spreadsheet_id"]
     names = pick_sheets(src.sheet_names(sid), sector.get("sheets", {}))
     grids = src.grids(sid, names)
+    if sector["id"] == "retail":
+        if set(grids) != set(sector["sheets"]["include"]):
+            raise ValueError("Missing retail sheets")
+        return retail_data(grids)
     if sector["id"] == "construction":
         if set(grids) != set(sector["sheets"]["include"]):
             raise ValueError("Missing construction company sheets")

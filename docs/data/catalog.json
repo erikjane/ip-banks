@@ -43,7 +43,7 @@
   {
    "id": "retail",
    "name": "Ретейл",
-   "active": false
+   "active": true
   },
   {
    "id": "fertilizers",

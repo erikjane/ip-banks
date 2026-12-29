@@ -99,7 +99,10 @@
   },
   {
    "id": "retail",
-   "name": "Ретейл"
+   "name": "Ретейл",
+   "active": true,
+   "spreadsheet_id": "1g2brGjVtYY976AWnnEPuUwsMCN_C0Lbcz1AL9jQm5GE",
+   "sheets": {"include": ["х5", "магнит", "лента", "Новабев", "хэндерсон", "ВИ"]}
   },
   {
    "id": "fertilizers",
