@@ -935,7 +935,7 @@ function renderSector(secId){
       <div class="tile"><span>Рентабельность EBITDA</span><b>${fmt(A.mE,"pct")}</b></div>
       <div class="tile"><span>Средняя див. доходность${["fertilizers","pharma","industry","metals","consumer","oilgas","nonferrous","grids","power","construction","retail"].includes(secId)?" (прогноз)":""}</span><b>${fmt(A.dy,"pct")}</b></div>
     </div>`}
-    <h2>Компании</h2><div class="bankbtns">${btns}</div>
+    <h2>Компании</h2><div class="bankbtns">${btns}${isOilGas&&D.sectors.oilgas.surgutPref?'<a class="btn" href="#oilgas-sngsp">Сургутнефтегаз, ап <small>SNGSP</small></a>':""}</div>
     <h2>Сравнение компаний</h2>
     <div class="tbl compact wrapth"><table><thead><tr><th>Компания</th><th>Капитализация, млрд ₽</th><th>Выручка LTM${secId==="medicine"?"":", млрд ₽"}</th><th>Рентаб. EBITDA</th><th>Чистая рентаб.</th><th>P/E</th><th>EV/EBITDA</th><th>Долг/EBITDA</th><th>Див. доходность</th><th>Апсайд к справедливой</th></tr></thead><tbody>${isOilGas?segments.map(({title,summary,benchmarks})=>`
       <tr class="grp"><td colspan="10">${title}</td></tr>${companyRows(summary)}${averageRow(summary)}
@@ -1174,6 +1174,7 @@ function compChart(p,kind,unit="млрд ₽"){
 // Цели в рублях на акцию, декабрь 2026. Пропуски и пересмотр не показываем.
 const brokers27=["Альфа","ПСБ","Синара","БКС","ТБИ","АТОН","ВТБ","Финам"];
 const targets27={
+  SNGSP:[null,50,36,59,41,null,null,null],
   LKOH:[6515,7500,6600,6600,6500,7500,null,6050],
   ROSN:[479,500,525,430,390,450,null,460.8],
   SIBN:[581,615,595,550,560,650,null,510],
@@ -1216,6 +1217,27 @@ function brokerForecast27(ticker,price){
   return `<h2>Прогноз брокеров на 2027 год</h2>
     <div class="tbl compact wrapth" style="overflow-x:auto"><table><thead><tr><th>Брокер</th><th>Текущая цена</th><th>Целевая цена</th><th>Апсайд</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="note">${notes.filter(Boolean).join(" ")}</p>`;
+}
+
+function renderSurgutPref(){
+  const d=D.sectors.oilgas?.surgutPref;
+  if(!d) return renderSector("oilgas");
+  const amount=v=>isNum(v)?nf(2).format(v)+" ₽":"н/д";
+  const span=(values,format)=>[Math.min(...values),Math.max(...values)].map(format).join(" – ");
+  const tile=(title,value)=>`<div class="tile"><span>${title}</span><b>${value}</b></div>`;
+  const table=(title,headers,rows)=>`<div class="tbl compact wrapth"><table><thead><tr><th>${title}</th>${headers.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(([label,values,show=v=>fmt(v)])=>`<tr><td>${label}</td>${values.map(v=>`<td>${show(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  const percent=v=>fmt(v,"pct");
+  document.getElementById("app").innerHTML=`<div class="crumbs"><a href="#sectors">Отрасли</a> / <a href="#oilgas">Нефтегаз</a> / Сургутнефтегаз, ап</div>
+    <h1>Сургутнефтегаз, ап <small class="ticker">SNGSP</small></h1>
+    <p class="sub">Привилегированные акции · прогноз по итогам 2026 года</p>
+    <div class="tiles">${tile("Текущая цена",amount(d.price))}${tile("Дивиденд на акцию",span(d.dividend,amount))}${tile("Див. доходность",span(d.yields,percent))}${tile("Целевая цена",span(d.targets,amount))}</div>
+    <h2>Пять сценариев дивиденда</h2>
+    ${table("Курс доллара, ₽",d.rates,[["Операционная прибыль, млрд ₽",d.operating],["Проценты к получению, млрд ₽",d.interest],["Курсовая разница, млрд ₽",d.fx],["Чистая прибыль, млрд ₽",d.profit],["Дивиденд на акцию",d.dividend,amount],["Див. доходность",d.yields,percent],["Целевая цена",d.targets,amount],["Апсайд",d.upside,pctBadge]])}
+    <p class="note">Целевая цена рассчитана при требуемой дивидендной доходности ${percent(d.required)}. В модели проценты начисляются только на рублёвую часть денежных средств.</p>
+    <h2>Операционные показатели</h2>
+    ${table("Показатель",d.years,[["Добыча, млн т",d.history[0]],["Переработка, млн т",d.history[1]],["Доля переработки",d.history[2],percent],["CAPEX, млрд ₽",d.history[3]]])}
+    <p class="note">Прогноз выручки за 2026 год — ${fmt(d.revenue)} млрд ₽.</p>
+    ${brokerForecast27("SNGSP",d.price)}`;
 }
 
 function renderCompany(secId,co){
@@ -1639,6 +1661,7 @@ function route(){
   else if(h==="banks-reserves") renderBanks("reserves");
   else if(h.startsWith("banks-rsbu")) renderBanks("rsbu", h.slice("banks-rsbu-".length)||null);
   else if(h.startsWith("bank-")){ const b=BANKS.find(x=>x.id===h.slice(5)); b?renderBank(b):renderSectors(); }
+  else if(h==="oilgas-sngsp") renderSurgutPref();
   else if(h==="construction-bonds") renderConstructionBonds();
   else if(SECTORS[h]) renderSector(h);
   else if(SECTORS[h.split("-")[0]]){ const sid=h.split("-")[0], co=SECTORS[sid].companies.find(x=>x.id===h.slice(sid.length+1)); co?renderCompany(sid,co):renderSector(sid); }

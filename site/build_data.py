@@ -243,7 +243,8 @@ def build_sector(src, sector):
     if sector["id"] == "oilgas":
         if set(grids) != set(sector["sheets"]["include"]):
             raise ValueError("Missing oil and gas sheets")
-        return {"id": "oilgas", "sheets": oilgas_grids(grids)}
+        pref = surgut_pref(grids.pop("Сургутпреф"))
+        return {"id": "oilgas", "sheets": oilgas_grids(grids), "surgutPref": pref}
     if sector["id"] == "nonferrous":
         if set(grids) != set(sector["sheets"]["include"]):
             raise ValueError("Missing nonferrous metals sheets")
@@ -408,6 +409,22 @@ def consumer_grids(grids, summary_notes):
             grid.append(["Комментарий к целевой цене", note])
         result[name] = trim_grid(grid)
     return result
+
+
+def surgut_pref(rows):
+    # Only publish the operating history and the five dividend scenarios.
+    if rows[0][0] != "SNGSP" or rows[38][5] != "дивиденд" or rows[42][5] != "апсайд":
+        raise ValueError("Check SNGSP scenario layout")
+    def numbers(row):
+        values = rows[row-1][6:11]
+        if len(values) != 5 or not all(isinstance(v, (int, float)) for v in values):
+            raise ValueError(f"Missing SNGSP values in row {row}")
+        return values
+    return dict(years=rows[0][2:10], history=[rows[i][2:10] for i in (1,2,3,7)],
+                rates=numbers(32), operating=numbers(34), interest=numbers(35),
+                fx=numbers(36), profit=numbers(37), dividend=numbers(39),
+                price=numbers(40)[0], yields=numbers(41), targets=numbers(42),
+                upside=numbers(43), required=rows[44][7], revenue=rows[10][9])
 
 
 def oilgas_grids(grids):
