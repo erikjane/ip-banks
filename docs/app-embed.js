@@ -937,6 +937,53 @@ function compChart(p,kind,unit="млрд ₽"){
   if(kind==="fcf") return base("bar",[bar("FCF",ser(/^fcf/i),0),bar("Дивиденды",ser(/^дивиденды всего/i),1)]);
   return base("line",[line("P/E",mser(/^p\/e$/),0),line(p.oibda?"EV/OIBDA":"EV/EBITDA",mser(p.oibda?/^ev\/oibda$/:/^ev\/ebitda$/),1)]);
 }
+// Цели в рублях на акцию, декабрь 2026. Пропуски и пересмотр не показываем.
+const brokers27=["Альфа","ПСБ","Синара","БКС","ТБИ","АТОН","ВТБ","Финам"];
+const targets27={
+  LKOH:[6515,7500,6600,6600,6500,7500,null,6050],
+  ROSN:[479,500,525,430,390,450,null,460.8],
+  SIBN:[581,615,595,550,560,650,null,510],
+  NVTK:[null,1450,1400,1200,1390,1350,1351,null],
+  GAZP:[null,150,135,110,120,132,168,160.5],
+  TATN:[714,747,660,690,720,750,null,null],
+  NLMK:[100,109,69,80,74,100,null,74.1],
+  GMKN:[165,142,129,140,127,140,169.6,112.9],
+  CHMF:[809,940,728,760,650,800,null,844],
+  RUAL:[36,40,25,23,23,30,null,32.3],
+  TRMK:[78,null,79,77,null,70,null,null],
+  MAGN:[28,36,23,25,23,30,null,20.8],
+  BSPB:[290,340,330,280,null,256,null,null],
+  VTBR:[80,113,80,70,null,60,null,null],
+  MOEX:[175,250,219,180,null,190,212.6,223.4],
+  SBER:[390,420,380,360,388,380,null,399],
+  RENI:[null,null,97,null,null,85,null,99.5],
+  SVCB:[19.5,18,null,15,null,15,null,null],
+  T:[410,400,420,390,436,450,null,375],
+  DOMRF:[3150,null,null,2600,2950,2600,3078.3,2592],
+  X5:[3100,3200,3000,2700,2300,2500,null,2510],
+  LENT:[2500,2450,2130,null,2100,2540,null,null],
+  MGNT:[3300,2200,1800,2100,1930,2000,null,null],
+  HNFG:[null,null,460,340,340,340,null,null],
+  MTSS:[300,245,250,220,null,220,null,214.21],
+  RTKM:[71,70,88,60,null,65,null,75.28],
+  CNRU:[820,993,1040,null,null,null,null,null],
+  SMLT:[null,null,280,240,null,null,null,null],
+  GLRX:[70,null,null,null,62,85,null,null],
+  LSRG:[null,null,600,null,null,null,null,null]
+};
+function brokerForecast27(ticker,price){
+  const targets=targets27[ticker];
+  if(!targets?.some(isNum)) return "";
+  const money=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:2})+" ₽";
+  const valid=isNum(price)&&price>0;
+  const rows=targets.map((target,i)=>isNum(target)?
+    `<tr><td>${brokers27[i]}</td><td>${valid?money(price):"н/д"}</td><td><b>${money(target)}</b></td><td>${valid?pctBadge(target/price-1):"н/д"}</td></tr>`:"").join("");
+  const notes=["Оценки на декабрь 2026 года.",targets[5]&&"АТОН — сценарий 1 на 12 месяцев.",targets[6]&&"ВТБ — из топ-10 на 2027 год.",targets[7]&&"Финам — обзоры за октябрь–декабрь 2026 года."];
+  return `<h2>Прогноз брокеров на 2027 год</h2>
+    <div class="tbl compact wrapth" style="overflow-x:auto"><table><thead><tr><th>Брокер</th><th>Текущая цена</th><th>Целевая цена</th><th>Апсайд</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">${notes.filter(Boolean).join(" ")}</p>`;
+}
+
 function renderCompany(secId,co){
   const S=SECTORS[secId], s=compSummary(secId,co), app=document.getElementById("ipa-app");
   if(!s){app.innerHTML=`<p>Лист «${esc(co.sheet)}» не найден.</p>`;return}
@@ -967,7 +1014,7 @@ function renderCompany(secId,co){
     <div class="charts">${[0,1].map(k=>`<div class="card"><select class="csel" id="ipa-sel${k}">${CH.map(c=>`<option value="${c.id}"${c.id===defs[k]?" selected":""}>${co.unit?c.t.replace("млрд ₽",co.unit):c.t}</option>`).join("")}</select><div class="chart-wrap"><canvas id="ipa-c${k}"></canvas></div></div>`).join("")}</div>
     <div class="sec-head"><h2>Финансовые показатели</h2><div class="toggle" id="ipa-tg"><button data-m="year" class="on">Годы</button><button data-m="q">${co.preferred||secId==="industry"?"Кварталы / полугодия":"Кварталы"}</button><button data-m="all">Все</button></div></div>
     <div id="ipa-fin"></div><h2>Мультипликаторы</h2><div id="ipa-mult"></div>
-    ${!co.unlisted&&(p.fc.length||!s.nav)?`<h2>Мультипликаторный прогноз</h2>${co.fcNote?`<div class="card notebar"><b>Почему только EV/EBITDA.</b> ${esc(co.fcNote)}</div>`:""}${fcHTML(co.fcOnly?{...p,fc:p.fc.filter(b=>co.fcOnly.includes(norm(b.method)))}:p,s.price,s)}${(co.targetNote||s.targetNote)?`<p class="note"${["oilgas","nonferrous"].includes(secId)?' style="white-space:pre-line"':""}>${["oilgas","nonferrous","grids","power","construction","retail"].includes(secId)?"<strong>Комментарий</strong><br>":""}${esc(co.targetNote||s.targetNote)}</p>`:""}`:""}${s.nav?navHTML(s):""}`;
+    ${!co.unlisted&&(p.fc.length||!s.nav)?`<h2>Мультипликаторный прогноз</h2>${co.fcNote?`<div class="card notebar"><b>Почему только EV/EBITDA.</b> ${esc(co.fcNote)}</div>`:""}${fcHTML(co.fcOnly?{...p,fc:p.fc.filter(b=>co.fcOnly.includes(norm(b.method)))}:p,s.price,s)}${(co.targetNote||s.targetNote)?`<p class="note"${["oilgas","nonferrous"].includes(secId)?' style="white-space:pre-line"':""}>${["oilgas","nonferrous","grids","power","construction","retail"].includes(secId)?"<strong>Комментарий</strong><br>":""}${esc(co.targetNote||s.targetNote)}</p>`:""}`:""}${s.nav?navHTML(s):""}${brokerForecast27(co.ticker,s.price)}`;
   const draw=()=>{document.getElementById("ipa-fin").innerHTML=tableHTML(p,mode);document.getElementById("ipa-mult").innerHTML=multHTML(p,mode);if(co.id==="mdmg")app.querySelectorAll("td:first-child,th").forEach(el=>{el.style.whiteSpace="normal";el.style.maxWidth=el.cellIndex===0?"220px":"100px";});}; draw();
   document.getElementById("ipa-tg").onclick=e=>{const x=e.target.closest("button"); if(!x) return; mode=x.dataset.m; [...e.currentTarget.children].forEach(y=>y.classList.toggle("on",y===x)); draw();};
   if(window.Chart){ Chart.defaults.font.family="Manrope"; Chart.defaults.color="#475569";
@@ -1270,7 +1317,7 @@ function renderBank(b){
     <div class="charts">${[0,1].map(k=>`<div class="card"><select class="csel" id="ipa-sel${k}">${BANK_CHARTS.map(c=>`<option value="${c.id}"${c.id===(k?"roe":"inc")?" selected":""}>${c.t}</option>`).join("")}</select><div class="chart-wrap"><canvas id="ipa-c${k}"></canvas></div></div>`).join("")}</div>
     <div class="sec-head"><h2>Финансовые показатели</h2><div class="toggle" id="ipa-tg"><button data-m="year" class="on">Годы</button><button data-m="q">Кварталы</button><button data-m="all">Все</button></div></div>
     <div id="ipa-fin"></div><h2>Мультипликаторы</h2><div id="ipa-mult"></div>
-    <h2>Мультипликаторный прогноз</h2>${fcHTML(p,s.price)}`;
+    <h2>Мультипликаторный прогноз</h2>${fcHTML(p,s.price)}${brokerForecast27(b.ticker,s.price)}`;
   const draw=()=>{document.getElementById("ipa-fin").innerHTML=tableHTML(p,mode);document.getElementById("ipa-mult").innerHTML=multHTML(p,mode)}; draw();
   document.getElementById("ipa-tg").onclick=e=>{const x=e.target.closest("button"); if(!x) return; mode=x.dataset.m; [...e.currentTarget.children].forEach(y=>y.classList.toggle("on",y===x)); draw();};
   if(window.Chart){ Chart.defaults.font.family="Manrope"; Chart.defaults.color="#475569";
